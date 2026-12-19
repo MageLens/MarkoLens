@@ -21,6 +21,7 @@ use Marko\View\Twig\TwigView;
 use Marko\View\ViewDataMerger;
 use Marko\View\ViewInterface;
 use Twig\Environment;
+use Twig\Extension\StringLoaderExtension;
 use Twig\Loader\ChainLoader;
 use Twig\Loader\FilesystemLoader;
 use Twig\TwigFilter;
@@ -93,6 +94,10 @@ return [
             $engine = $container->has(Environment::class)
                 ? $twigFactory($container)
                 : $container->get(LatteEngineFactory::class)->create();
+            $identity = $config->has('catalog.identity') ? $config->getString('catalog.identity') : '';
+            if (str_starts_with($identity, 'inline-')) {
+                $engine->addExtension(new StringLoaderExtension());
+            }
             $container->instance('catalog.original', $engine->getLoader());
             $container->instance('catalog.page', $engine);
             $merger = $container->get(ViewDataMerger::class);
@@ -105,8 +110,8 @@ return [
                 $container->instance('catalog.footer', $engine->load('catalog::footer'));
             }
             // Leave both identity cases cold until the HTTP server boots.
-            if (!$config->has('catalog.identity')
-                || (PHP_SAPI !== 'cli' && $config->getString('catalog.identity') === 'marko-first.twig')) {
+            if (!$config->has('catalog.inline_order') && ($identity === ''
+                || (PHP_SAPI !== 'cli' && str_ends_with($identity, 'marko-first.twig')))) {
                 $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
             }
             if ($engine instanceof Environment && isset($_GET['late'])) {

@@ -33,7 +33,8 @@ mkdir "$work/report"
 echo 'Keep this file' > "$work/report/notes.txt"
 
 for scenario in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte retained.twig \
-    email-lines.twig email-same.twig repository.twig marko-first.twig filesystem-first.twig; do
+    email-lines.twig email-same.twig repository.twig marko-first.twig filesystem-first.twig \
+    embed.twig nested-embed.twig inline-marko-first.twig inline-filesystem-first.twig inline-before.twig inline-after.twig; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -41,7 +42,41 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
     views="$work/fixture/app/catalog/resources/views"
-    if [[ $scenario == email-*.twig || $scenario == repository.twig ]]; then
+    if [[ $scenario == *embed.twig ]]; then
+        extension=twig
+        queries=('' '?sold=1')
+        echo "<?php return ['embeds' => true];" > "$work/fixture/config/catalog.php"
+        echo '{% block detail %}{{ notice }}{% endblock %}' > "$views/details.twig"
+        cat > "$views/index.twig" <<'TWIG'
+{% embed 'catalog::details' %}
+{% block detail %}
+{% if available %}
+{{ title }}
+{% else %}
+{{ notice }}
+{% endif %}
+{% endblock %}
+{% endembed %}
+TWIG
+        if [[ $scenario == nested-embed.twig ]]; then
+            cat >> "$views/index.twig" <<'TWIG'
+{% embed 'catalog::details' %}
+{% block detail %}
+{% embed 'catalog::details' %}
+{% block detail %}
+{{ title }}
+{% endblock %}
+{% endembed %}
+{{ notice }}
+{% endblock %}
+{% endembed %}
+TWIG
+        fi
+    elif [[ $scenario == inline-before.twig || $scenario == inline-after.twig ]]; then
+        extension=twig
+        echo "<?php return ['restore_loader' => true, 'inline_order' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        queries+=('?error=1')
+    elif [[ $scenario == email-*.twig || $scenario == repository.twig ]]; then
         extension=twig
         echo "<?php return ['alternate' => '$scenario'];" > "$work/fixture/config/catalog.php"
         queries+=('?ordinary=1')
@@ -53,7 +88,13 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     elif [[ $scenario == *-first.twig ]]; then
         extension=twig
         echo "<?php return ['restore_loader' => true, 'identity' => '$scenario'];" > "$work/fixture/config/catalog.php"
-        sed 's/<footer>/<footer data-source="{{ _self }}">/' tests/fixture/app/catalog/resources/views/footer.twig > "$views/footer.twig"
+        if [[ $scenario == inline-* ]]; then
+            sed '1c\
+<footer data-source="{{ _self }}">{{ include(template_from_string("{{ shop }}")) }}</footer>' \
+                tests/fixture/app/catalog/resources/views/footer.twig > "$views/footer.twig"
+        else
+            sed 's/<footer>/<footer data-source="{{ _self }}">/' tests/fixture/app/catalog/resources/views/footer.twig > "$views/footer.twig"
+        fi
         echo '<pre id="preview">{{ identity }}</pre>' >> "$views/index.twig"
     elif [[ $extension == twig ]]; then
         echo "<?php return ['shared_engine' => true];" > "$work/fixture/config/catalog.php"
@@ -84,7 +125,7 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     fi
     if [[ $extension == html.twig ]]; then
         echo '{{ catalogMessage is visible ? preview_message(catalogMessage)|preview_label }}' > "$work/fixture/app/catalog/resources/views/partial.html.twig"
-    elif [[ $extension == retained.twig ]]; then
+    elif [[ $extension == retained.twig || $scenario == inline-before.twig || $scenario == inline-after.twig ]]; then
         # Keep the output and include probes on separate lines, as in the original.
         sed -e "s/{% set content = include('catalog::footer') %}/{{/" -e 's/{{ content }}/    include(footer) }}/' \
             tests/fixture/app/catalog/resources/views/index.twig > "$work/fixture/app/catalog/resources/views/index.$extension"
@@ -96,15 +137,14 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     # Recreating the service gives the measured run a fresh storage volume.
     "${compose[@]}" -f tests/baseline.yaml up --no-build -d --force-recreate --wait --wait-timeout 60
     plain="http://$("${compose[@]}" port web 8080)/"
-    for query in "${queries[@]}"; do
-        if [[ $(curl -fsS -o "$work/response.html" -w '%{http_code}' "$plain$query") != 200 ]]; then
+    for offset in "${!queries[@]}"; do
+        query=${queries[$offset]}
+        if ! status=$(curl -fsS -o "$work/$offset.html" -w '%{http_code}' "$plain$query") || [[ $status != 200 ]]; then
             "${compose[@]}" logs
             exit 1
         fi
-        if [[ -z $query ]]; then
-            cp "$work/response.html" "$work/baseline.html"
-        else
-            cmp "$work/baseline.html" "$work/response.html"
+        if [[ $offset != 0 && $scenario != *embed.twig ]]; then
+            cmp "$work/0.html" "$work/$offset.html"
         fi
     done
 
@@ -121,7 +161,7 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     grep -F 'No HTTP requests recorded' "$work/log"
 
     url="http://$("${compose[@]}" port web 8080)"
-    if ! node tests/scenario.mjs "$scenario" "$extension" "$url" "$work/report" "$report" "$work/baseline.html" "${queries[@]}"; then
+    if ! node tests/scenario.mjs "$scenario" "$extension" "$url" "$work/report" "$report" "$work" "${queries[@]}"; then
         "${compose[@]}" logs
         exit 1
     fi

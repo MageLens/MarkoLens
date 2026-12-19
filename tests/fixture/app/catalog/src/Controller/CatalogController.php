@@ -18,6 +18,7 @@ use Marko\Routing\Http\Response;
 use Marko\View\TemplateResolverInterface;
 use Marko\View\ViewInterface;
 use Twig\Environment;
+use Twig\Error\SyntaxError;
 use Twig\Loader\ArrayLoader;
 use Twig\Loader\ChainLoader;
 use Twig\Loader\FilesystemLoader;
@@ -30,6 +31,20 @@ final class CatalogController
     public function index(): Response
     {
         $config = $this->container->get(ConfigRepositoryInterface::class);
+        if ($config->has('catalog.embeds')) {
+            $data = ['available' => !isset($_GET['sold']), 'title' => 'Market', 'notice' => 'Sold out'];
+            $response = $this->view->render('catalog::index', $data);
+            // Repeat the same embeds through filesystem and inline previews.
+            // Only the Marko render above may add hits to the enclosing source.
+            $engine = $this->container->get(Environment::class);
+            $file = $this->container->get(TemplateResolverInterface::class)->resolve('catalog::index');
+            $engine->setLoader(new ChainLoader([new FilesystemLoader(dirname($file)), $engine->getLoader()]));
+            if ($engine->render(basename($file), $data) !== $response->body()
+                || $engine->createTemplate(file_get_contents($file))->render($data) !== $response->body()) {
+                throw new \LogicException('The embedded previews differ from the page');
+            }
+            return $response;
+        }
         if ($this->container->has('catalog.alternate') && !isset($_GET['ordinary'])) {
             $alternate = $this->container->get('catalog.alternate');
             $repository = $config->getString('catalog.alternate') === 'repository.twig';
@@ -79,6 +94,7 @@ final class CatalogController
 
         $shop = 'Market';
         $identity = null;
+        $saved = null;
         if ($this->container->has('catalog.original')) {
             // Preview the warmed footer through the filesystem, then restore
             // the loader captured at boot before rendering the whole page.
@@ -123,6 +139,23 @@ final class CatalogController
             } elseif (trim($html) !== '<footer>Preview</footer>') {
                 throw new \LogicException('Unexpected footer preview');
             }
+            if ($config->has('catalog.inline_order')) {
+                $after = $config->getString('catalog.inline_order') === 'inline-after.twig';
+                if ($after) {
+                    $saved = $page->load('catalog::footer');
+                }
+                try {
+                    $page->createTemplate(isset($_GET['error']) ? '{{' : '{{ message }}');
+                } catch (SyntaxError $error) {
+                    if (!isset($_GET['error'])) {
+                        throw $error;
+                    }
+                }
+                if ($page->getLoader() !== $original) {
+                    throw new \LogicException('Inline compilation did not restore the loader');
+                }
+                $saved ??= $page->load('catalog::footer');
+            }
             if (isset($_GET['direct']) && $this->container->has('catalog.footer')) {
                 if ($this->container->get('catalog.footer')->render($data) !== $html) {
                     throw new \LogicException('The retained footer changed after the preview');
@@ -159,7 +192,7 @@ final class CatalogController
             'days' => ['Saturday', 'Sunday'],
             'partial' => trim($partial),
             'identity' => $identity,
-            'footer' => $this->container->has('catalog.footer') ? $this->container->get('catalog.footer') : null,
+            'footer' => $this->container->has('catalog.footer') ? $this->container->get('catalog.footer') : $saved,
         ]);
     }
 }

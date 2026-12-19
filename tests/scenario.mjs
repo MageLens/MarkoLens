@@ -10,16 +10,38 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const [scenario, extension, url, output, report, baseline, ...queries] = process.argv.slice(2);
-const plainHtml = readFileSync(baseline, 'utf8');
 const twig = extension.endsWith('twig');
 const email = scenario.startsWith('email-');
 const repository = scenario === 'repository.twig';
 const identity = scenario.endsWith('-first.twig');
-const expected = twig
+const embeds = scenario.endsWith('embed.twig');
+const nested = scenario === 'nested-embed.twig';
+const expected = embeds ? { covered: nested ? 8 : 4, total: nested ? 29 : 25 } : twig
     ? { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) }
     : { covered: 14, total: 20 };
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
+
+function checkEmbeds(pageText, hits) {
+    const title = hits === 1 ? 'Market' : 'Sold out';
+    assert.equal(pageText.trim().replace(/\s+/g, ' '), nested ? `${title} Market Sold out` : title);
+    execFileSync(report, [output], { stdio: 'inherit' });
+    const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
+    const index = { 1: hits, 3: hits, 4: 1, 6: hits - 1 };
+    if (nested) Object.assign(index, { 10: hits, 12: hits, 14: hits, 17: hits });
+    // The parent block is overridden in every render. Neither preview counts.
+    assert.deepEqual(Object.fromEntries(Object.entries(files).map(([path, file]) => [path, file.lines])), {
+        [view('index')]: index,
+        [view('details')]: { 1: 0 },
+        [view('footer')]: { 1: 0, 2: 0, 3: 0 },
+        [view('hours')]: { 1: 0, 3: 0, 4: 0, 7: 0, 9: 0, 11: 0, 14: 0 },
+        [view('partial')]: { 1: 0 },
+        [view('unused')]: { 6: 0 },
+        [original]: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 7: 0, 8: 0, 9: 0 },
+    });
+    assert.deepEqual(totals, { ...expected, covered: expected.covered - (2 - hits) });
+}
+
 const browser = await chromium.launch();
 
 try {
@@ -34,7 +56,12 @@ try {
         footerRenders += 1 + (params.has('switch') ? 2 : 0) + Number(params.has('direct'));
         const response = await page.goto(url + query);
         assert.equal(response.status(), 200);
+        const plainHtml = readFileSync(resolve(baseline, `${offset}.html`), 'utf8');
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
+        if (embeds) {
+            checkEmbeds(plainHtml, hits);
+            continue;
+        }
         assert.equal(await page.locator('h1').textContent(), 'Tea & <Coffee>');
         const color = await page.locator('h1').evaluate(title => getComputedStyle(title).color);
         assert.equal(color, 'rgb(20, 70, 95)');
@@ -49,7 +76,7 @@ try {
             assert.equal((await page.locator('h2').textContent()).trim(), 'MARKET HOURS');
             assert.deepEqual(await page.locator('time').allTextContents(), ['Open sat', 'Open sun']);
             if (identity) {
-                const name = scenario === 'marko-first.twig' ? 'catalog::footer' : 'footer.twig';
+                const name = scenario.endsWith('marko-first.twig') ? 'catalog::footer' : 'footer.twig';
                 assert.equal(await page.locator('footer').getAttribute('data-source'), name);
                 assert.equal(await page.locator('#preview').textContent(),
                     `${name}|<footer data-source="${name}">Preview</footer>|${name}`);
@@ -90,7 +117,8 @@ try {
         assert.deepEqual(Object.keys(files).sort(), paths.sort());
         assert.deepEqual(files[view('index')].lines, index);
         assert.deepEqual(files[view('footer')].lines, {
-            1: identity ? 2 * hits : footerRenders, 2: footerRenders, 3: 2 * hits,
+            1: identity ? (scenario.startsWith('inline-') ? 3 : 2) * hits : footerRenders,
+            2: footerRenders, 3: 2 * hits,
         });
         assert.deepEqual(files[view('unused')].lines, { 6: 0 });
         // The first elseif is false, the second is true, the third must never run.
@@ -120,7 +148,7 @@ try {
     await page.getByRole('link', { name: 'Coverage report' }).click();
     await page.getByLabel('Search paths').fill(extension);
     await page.getByLabel('Sort by').selectOption('ascending');
-    assert.equal(await page.locator('#entries a').first().textContent(), view('unused'));
+    assert.equal(await page.locator('#entries a').first().textContent(), view(embeds ? 'details' : 'unused'));
 
     let missedNotices = 0;
     for (const { path, href } of data.files) {
