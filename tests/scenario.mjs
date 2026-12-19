@@ -68,11 +68,41 @@ try {
         assert.deepEqual(totals, expected);
     }
 
-    await page.goto(pathToFileURL(resolve(output, 'index.html')).href);
-    assert.equal(await page.locator('header p').first().textContent(), `${expected.covered} / ${expected.total} executable lines covered`);
-    assert.equal(await page.locator('.covered').count(), expected.covered);
-    assert.equal(await page.locator('.missed').count(), expected.total - expected.covered);
-    assert.equal(await page.locator('.missed').filter({ hasText: 'notice' }).count(), 3);
+    // Browse the exported Core report from disk, including all its local assets.
+    const { files } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
+    const indexUrl = pathToFileURL(resolve(output, 'index.html')).href;
+    await page.goto(indexUrl);
+    assert.equal(await page.locator('#coverage-data').count(), 1, 'Expected the Core directory browser');
+    const data = JSON.parse(await page.locator('#coverage-data').textContent());
+    assert.equal(data.schemaVersion, 1);
+    assert.deepEqual(data.files.map(file => file.path).sort(), Object.keys(files).sort());
+    assert.ok((await page.locator('#summary').textContent()).includes(`${expected.covered} / ${expected.total}`));
+    assert.equal(await page.locator('link[rel="stylesheet"]').getAttribute('href'), 'report.css');
+    assert.ok(readFileSync(resolve(output, 'php-code-coverage.LICENSE'), 'utf8').length > 0);
+
+    await page.getByLabel('Search paths').fill('unused');
+    await page.getByRole('link', { name: view('unused'), exact: true }).click();
+    assert.equal(await page.locator('#L6').getAttribute('data-state'), 'uncovered');
+    await page.getByRole('link', { name: 'Coverage overview' }).click();
+    await page.getByLabel('Search paths').fill(extension);
+    await page.getByLabel('Sort by').selectOption('ascending');
+    assert.equal(await page.locator('#entries a').first().textContent(), view('unused'));
+
+    let missedNotices = 0;
+    for (const { path, href } of data.files) {
+        await page.goto(new URL(href, indexUrl).href);
+        assert.equal(await page.locator('h1').textContent(), path);
+        const lines = await page.locator('table.source tr.line').evaluateAll(rows => Object.fromEntries(
+            rows.filter(row => row.querySelector('.hit-count').textContent !== '').map(row => [
+                row.id.slice(1), [Number(row.querySelector('.hit-count').textContent), row.dataset.state],
+            ])
+        ));
+        assert.deepEqual(lines, Object.fromEntries(Object.entries(files[path].lines).map(([line, hits]) =>
+            [line, [hits, hits ? 'covered' : 'uncovered']])));
+        missedNotices += await page.locator('tr.line.uncovered').filter({ hasText: 'notice' }).count();
+        assert.equal(await page.locator('td.code input').count(), 0, 'Source HTML must be escaped');
+    }
+    assert.equal(missedNotices, 3);
     console.log(`.${extension} passed with fresh and cached templates`);
 } finally {
     await browser.close();
