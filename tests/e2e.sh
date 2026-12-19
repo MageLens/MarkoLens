@@ -10,18 +10,21 @@ MARKOLENS_UID=$(id -u)
 MARKOLENS_GID=$(id -g)
 compose=(docker compose -f "$work/compose/compose.yaml")
 cleanup() {
-    "${compose[@]}" down --volumes --rmi local || true
+    "${compose[@]}" --profile report down --volumes --rmi local || true
     rm -rf "$work"
 }
 trap cleanup EXIT
 
 # Build from a standalone copy before even creating the fixture application.
 cp -R compose "$work/"
-"${compose[@]}" config --format json | node -e '
+"${compose[@]}" --profile report config --format json | node -e '
     const config = JSON.parse(require("node:fs").readFileSync(0));
-    require("node:assert/strict").equal(config.services.web.build.context, process.argv[1]);
+    const assert = require("node:assert/strict");
+    assert.equal(config.services.web.build.context, process.argv[1]);
+    assert.equal(config.services.report.build.context, process.argv[1] + "/report");
+    assert.equal(config.services.report.network_mode, "none");
 ' "$work/compose"
-"${compose[@]}" build
+"${compose[@]}" build web report
 
 for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte; do
     engine=${extension##*.}
@@ -52,7 +55,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
         exit 1
     fi
 
-    if ! "${compose[@]}" up -d --force-recreate --wait --wait-timeout 60; then
+    if ! "${compose[@]}" up -d --force-recreate --timeout 1 --wait --wait-timeout 60; then
         "${compose[@]}" logs
         exit 1
     fi
@@ -78,6 +81,6 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
         exit 1
     fi
     grep -F 'Template changed during coverage' "$work/log"
-    "${compose[@]}" down --volumes
+    "${compose[@]}" down --volumes --timeout 1
     rm -rf "$MARKO_APP" "$work/report" "$work/fixture"
 done

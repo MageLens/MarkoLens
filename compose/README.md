@@ -2,13 +2,14 @@
 
 Use a disposable local test application with dependencies already installed. This version targets Marko 0.18 on PHP 8.6 with either `marko/view-twig` or `marko/view-latte`. The project needs its standard `public/`, `storage/` and `vendor/` directories. Use test credentials and services. Application code runs normally and can still write to external databases.
 
-From the directory containing `compose.yaml`, set the absolute application path and start the server.
+From the directory containing `compose.yaml`, set the absolute application path, build both images and start the server.
 
 ```sh
 export MARKO_APP=/absolute/path/to/your/marko-project
 export MARKOLENS_UID="$(id -u)" MARKOLENS_GID="$(id -g)"
 export COMPOSE_PROJECT_NAME=markolens
-docker compose up --build --force-recreate --wait
+docker compose build web report
+docker compose up --force-recreate --wait web
 echo "http://$(docker compose port web 8080)"
 ```
 
@@ -27,11 +28,14 @@ After the tests finish, export the results before stopping the container.
 docker compose down
 ```
 
-Open `coverage/index.html` or read `coverage/coverage-summary.json`. To select a different output directory, run `./bin/report path/to/output`. The HTML includes template source. Keep it private if your source is private.
+The export command runs [MageLens](https://github.com/MageLens/MageLens/tree/v1.11.1/compose/bin/combined-report) and [Core](https://github.com/MageLens/Core/tree/v0.3.0/shared-coverage) in a temporary Node container with no network access. The PHP server sends the verified sources and hit counts to the renderer. The renderer only mounts a temporary output directory. You need no local Node installation to export a report.
+
+Open `coverage/index.html` or read `coverage/coverage-summary.json`. Keep the `combined/` directory alongside `index.html`. It holds the stylesheet, offline directory browser and source pages. To select a different output directory, run `./bin/report path/to/output`. The HTML includes template source. Keep it private if your source is private.
 
 ## Reading the report
 
-- Green lines executed at least once. Red lines had zero hits. Blank counts indicate unmeasured lines, including static markup.
+- Search paths or sort by coverage, then select a file to see its original source. Both drivers use Core's HTML template badge. Paths retain the configured suffix.
+- Positive counts indicate executed lines. Zero means the line was measured but never ran. Blank counts indicate unmeasured lines, including static markup.
 - The collector measures output expressions, dynamic attributes, `if` and `elseif` evaluations, loops and template includes. A false condition counts when evaluated. A condition skipped because an earlier branch matched gets no hit. Counts add up across all probes on a line and all requests since startup. Totals count distinct source lines.
 - Twig counts a multiline tag on its opening `{%` line and an output expression on its opening `{{` line. This includes constant expressions inside a `set` capture. An `apply` block counts the expressions in its body once per execution. Its generated output adds no extra hit.
 - Twig calls such as `include('catalog::footer')` and `(include)('catalog::footer')` count on the function name's line, even inside a `set` assignment. Calls skipped by a conditional expression get no hit. A macro declaration named `include` adds no executable line.

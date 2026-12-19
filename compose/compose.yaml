@@ -1,4 +1,9 @@
 services:
+  report:
+    profiles: [report]
+    build: ./report
+    read_only: true
+    network_mode: none
   web:
     build:
       context: .

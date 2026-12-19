@@ -77,13 +77,13 @@ try {
     assert.equal(data.schemaVersion, 1);
     assert.deepEqual(data.files.map(file => file.path).sort(), Object.keys(files).sort());
     assert.ok((await page.locator('#summary').textContent()).includes(`${expected.covered} / ${expected.total}`));
-    assert.equal(await page.locator('link[rel="stylesheet"]').getAttribute('href'), 'report.css');
-    assert.ok(readFileSync(resolve(output, 'php-code-coverage.LICENSE'), 'utf8').length > 0);
+    assert.equal(await page.locator('link[rel="stylesheet"]').getAttribute('href'), 'combined/report.css');
+    assert.ok(readFileSync(resolve(output, 'combined/php-code-coverage.LICENSE'), 'utf8').length > 0);
 
     await page.getByLabel('Search paths').fill('unused');
     await page.getByRole('link', { name: view('unused'), exact: true }).click();
     assert.equal(await page.locator('#L6').getAttribute('data-state'), 'uncovered');
-    await page.getByRole('link', { name: 'Coverage overview' }).click();
+    await page.getByRole('link', { name: 'Coverage report' }).click();
     await page.getByLabel('Search paths').fill(extension);
     await page.getByLabel('Sort by').selectOption('ascending');
     assert.equal(await page.locator('#entries a').first().textContent(), view('unused'));

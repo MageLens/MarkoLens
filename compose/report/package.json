@@ -1,0 +1,7 @@
+{
+  "name": "markolens-report",
+  "private": true,
+  "dependencies": {
+    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.3.0"
+  }
+}

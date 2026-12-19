@@ -1,10 +1,10 @@
 # MarkoLens
 
-MarkoLens shows which Twig or Latte template lines a browser test executed in a [Marko PHP](https://github.com/marko-php/marko) application. It produces an offline HTML report and a JSON summary with project-relative source paths and hit counts.
+MarkoLens shows which Twig or Latte template lines a browser test executed in a [Marko PHP](https://github.com/marko-php/marko) application. Its offline report uses the [MageLens directory and source pages](https://github.com/MageLens/MageLens/tree/v1.11.1/compose/bin/combined-report) and [Core coverage components](https://github.com/MageLens/Core/tree/v0.3.0/shared-coverage). The JSON summary contains project-relative source paths and hit counts.
 
 ## Run against your application
 
-Follow the [Compose quick start](compose/README.md). You can copy `compose/` on its own. It contains the complete build context and runtime. Docker mounts the application read-only when the server starts.
+Follow the [Compose quick start](compose/README.md). You can copy `compose/` on its own. It contains the PHP server and a separate report image. Only the server mounts the application, read-only.
 
 ## Run the end-to-end test
 
@@ -25,10 +25,10 @@ The controller resolves an engine to render a partial. In Twig, a named or anony
 - `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits.
 - `.factory.twig` and `.factory.latte` use a view factory that creates a private engine for each view. Only the Twig view's engine has the `short_day` filter required by the hours template.
 
-The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include`, unchanged sources and rejection of stale results.
+The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include`, unchanged sources and rejection of stale results. Chromium searches and sorts the offline directory tree, follows links and checks the hit counts on every source page against the JSON summary.
 
 ## How it works
 
 Marko resolves both short and qualified template names. Each physical file appears once in the report. [MageLens/TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) maps Twig source lines, references and fingerprints using the application's Twig environment. A Marko runtime adapter records executed Twig nodes. Latte uses a compiler pass for both inventory and counters. The report merges request records across fresh and cached renders and checks source hashes.
 
-The repository layout follows [MageLens](https://github.com/MageLens/MageLens). The distinction between execution and markup presence follows [MagentoTemplateCoverage](https://github.com/MageLens/MagentoTemplateCoverage).
+The report image pins MageLens 1.11.1 by archive digest and Core 0.3.0 by npm lockfile. MarkoLens passes verified source text and line hits to MageLens’s `scopedFile`, `writeTree` and `directoryView`. Core supplies the overview, line states, metrics, templates, styles and browser script. When updating MageLens, check the imported modules under `compose/bin/` against the pinned release.
