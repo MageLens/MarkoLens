@@ -28,9 +28,10 @@ try {
     let alternateRenders = 0;
     for (const [offset, query] of queries.entries()) {
         const hits = offset + 1;
-        if (!new URLSearchParams(query).has('ordinary')) alternateRenders++;
-        // The two controller renders use an empty days list. Only the page runs the loop body.
-        footerRenders += new URLSearchParams(query).has('switch') ? 3 : 1;
+        const params = new URLSearchParams(query);
+        if (!params.has('ordinary')) alternateRenders++;
+        // Controller renders use an empty days list. Only the page runs the loop body.
+        footerRenders += 1 + (params.has('switch') ? 2 : 0) + Number(params.has('direct'));
         const response = await page.goto(url + query);
         assert.equal(response.status(), 200);
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');

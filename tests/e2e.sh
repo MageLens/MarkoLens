@@ -65,6 +65,7 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
         echo "<?php return ['view_factory' => true];" > "$work/fixture/config/catalog.php"
     elif [[ $extension == retained.twig ]]; then
         echo "<?php return ['restore_loader' => true, 'retain_footer' => true];" > "$work/fixture/config/catalog.php"
+        queries+=('?direct=1')
     elif [[ $extension == restored.* ]]; then
         echo "<?php return ['restore_loader' => true];" > "$work/fixture/config/catalog.php"
         if [[ $extension == restored.twig ]]; then

@@ -123,6 +123,11 @@ final class CatalogController
             } elseif (trim($html) !== '<footer>Preview</footer>') {
                 throw new \LogicException('Unexpected footer preview');
             }
+            if (isset($_GET['direct']) && $this->container->has('catalog.footer')) {
+                if ($this->container->get('catalog.footer')->render($data) !== $html) {
+                    throw new \LogicException('The retained footer changed after the preview');
+                }
+            }
             if ($page instanceof Environment && isset($_GET['switch'])) {
                 $page->removeCache('catalog::footer');
                 $page->render('catalog::footer', $data);
