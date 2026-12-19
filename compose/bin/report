@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+output=${1:-coverage}
+compose=(docker compose -f "$(dirname "$0")/../compose.yaml")
+"${compose[@]}" exec -T web php /opt/markolens/report.php
+
+# Docker cp cannot see the running container's tmpfs. Read through the container.
+mkdir -p "$output"
+stage=$(mktemp -d "$output/.report.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+for file in coverage-summary.json index.html; do
+    "${compose[@]}" exec -T web cat "/app/storage/markolens/report/$file" > "$stage/$file"
+done
+mv "$stage/coverage-summary.json" "$stage/index.html" "$output/"

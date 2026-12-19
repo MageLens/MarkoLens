@@ -1,0 +1,25 @@
+services:
+  web:
+    build:
+      context: .
+      args:
+        - PHP_IMAGE
+    user: "${MARKOLENS_UID:-1000}:${MARKOLENS_GID:-1000}"
+    read_only: true
+    volumes:
+      - type: bind
+        source: ${MARKO_APP:?Set MARKO_APP to an installed Marko project}
+        target: /app
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /app/storage:mode=1777
+      - /tmp:mode=1777
+    ports:
+      - "127.0.0.1:${MARKOLENS_PORT:-0}:8080"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit((int) !@fsockopen('127.0.0.1', 8080));"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
