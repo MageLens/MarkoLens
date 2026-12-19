@@ -1,0 +1,10 @@
+{
+  "name": "markolens-tests",
+  "private": true,
+  "scripts": {
+    "test": "bash tests/e2e.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

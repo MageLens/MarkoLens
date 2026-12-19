@@ -1,0 +1,6 @@
+{
+    "name": "markolens/test-twig",
+    "require": {
+        "marko/view-twig": "0.18.0"
+    }
+}

@@ -1,0 +1,6 @@
+{
+    "name": "markolens/test-latte",
+    "require": {
+        "marko/view-latte": "0.18.0"
+    }
+}
