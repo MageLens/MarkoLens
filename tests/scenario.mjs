@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
-const [extension, url, output, report, baseline] = process.argv.slice(2);
+const [extension, url, output, report, baseline, ...queries] = process.argv.slice(2);
 const plainHtml = readFileSync(baseline, 'utf8');
 const twig = extension.endsWith('twig');
 const expected = twig ? { covered: 27, total: 36 } : { covered: 14, total: 20 };
@@ -19,9 +19,9 @@ const browser = await chromium.launch();
 
 try {
     const page = await browser.newPage();
-    for (const hits of [1, 2]) {
-        // The second request also renders an unrelated filesystem template.
-        const response = await page.goto(hits === 1 ? url : url + '?email=1');
+    for (const [offset, query] of queries.entries()) {
+        const hits = offset + 1;
+        const response = await page.goto(url + query);
         assert.equal(response.status(), 200);
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
         assert.equal(await page.locator('h1').textContent(), 'Tea & <Coffee>');

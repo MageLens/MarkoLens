@@ -68,17 +68,35 @@ final class CatalogController
             // Preview the warmed footer through the filesystem, then restore
             // the loader captured at boot before rendering the whole page.
             $page = $this->container->get('catalog.page');
+            $original = $this->container->get('catalog.original');
             $footer = $this->container->get(TemplateResolverInterface::class)->resolve('catalog::footer');
             $data = ['shop' => 'Preview', 'days' => []];
             if ($page instanceof Environment) {
+                if ($original->getCacheKey('catalog::footer') !== $footer) {
+                    throw new \LogicException('The saved loader must return the original file path');
+                }
+                if (isset($_GET['debug'])) {
+                    $page->enableDebug();
+                }
+                if (isset($_GET['loose'])) {
+                    $page->disableStrictVariables();
+                }
                 // With a separate root Twig uses the same absolute key as Marko.
-                $page->setLoader(new FilesystemLoader(dirname($footer), getcwd() . '/public'));
+                $page->setLoader(new FilesystemLoader(dirname($footer), dirname(__DIR__, 4) . '/public'));
                 $html = $page->render(basename($footer), $data);
             } else {
                 $page->setLoader(new FileLoader());
                 $html = $page->renderToString($footer, $data);
             }
-            $page->setLoader($this->container->get('catalog.original'));
+            if ($page instanceof Environment && isset($_GET['theme'])) {
+                $theme = new FilesystemLoader(dirname(__DIR__, 4) . '/theme');
+                $page->setLoader(new ChainLoader([$theme, $original]));
+                if (trim($page->render('catalog::unused', ['notice' => 'preview'])) !== 'Theme preview') {
+                    throw new \LogicException('Expected the theme to take precedence');
+                }
+            } else {
+                $page->setLoader($original);
+            }
             if (trim($html) !== '<footer>Preview</footer>') {
                 throw new \LogicException('Unexpected footer preview');
             }

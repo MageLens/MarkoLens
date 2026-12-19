@@ -34,6 +34,7 @@ echo 'Keep this file' > "$work/report/notes.txt"
 
 for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte; do
     engine=${extension##*.}
+    queries=('' '?email=1')
     mkdir -p "$MARKO_APP/storage"
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
@@ -47,6 +48,11 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
         echo "<?php return ['view_factory' => true];" > "$work/fixture/config/catalog.php"
     elif [[ $extension == restored.* ]]; then
         echo "<?php return ['restore_loader' => true];" > "$work/fixture/config/catalog.php"
+        if [[ $extension == restored.twig ]]; then
+            mkdir "$work/fixture/theme"
+            echo 'Theme {{ notice }}' > "$work/fixture/theme/catalog::unused"
+            queries+=('?theme=1' '?debug=1' '?loose=1' '?theme=1&debug=1')
+        fi
     fi
     if [[ $extension != "$engine" ]]; then
         printf "<?php return ['extension' => '.%s'];\n" "$extension" > "$work/fixture/config/view.php"
@@ -64,11 +70,17 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
     # Recreating the service gives the measured run a fresh storage volume.
     "${compose[@]}" -f tests/baseline.yaml up --no-build -d --force-recreate --wait --wait-timeout 60
     plain="http://$("${compose[@]}" port web 8080)/"
-    if ! curl -fsS "$plain" > "$work/baseline.html" || ! curl -fsS "${plain}?email=1" > "$work/email.html"; then
-        "${compose[@]}" logs
-        exit 1
-    fi
-    cmp "$work/baseline.html" "$work/email.html"
+    for query in "${queries[@]}"; do
+        if ! curl -fsS "$plain$query" > "$work/response.html"; then
+            "${compose[@]}" logs
+            exit 1
+        fi
+        if [[ -z $query ]]; then
+            cp "$work/response.html" "$work/baseline.html"
+        else
+            cmp "$work/baseline.html" "$work/response.html"
+        fi
+    done
 
     if ! "${compose[@]}" up -d --force-recreate --timeout 1 --wait --wait-timeout 60; then
         "${compose[@]}" logs
@@ -83,7 +95,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
     grep -F 'No HTTP requests recorded' "$work/log"
 
     url="http://$("${compose[@]}" port web 8080)"
-    if ! node tests/scenario.mjs "$extension" "$url" "$work/report" "$report" "$work/baseline.html"; then
+    if ! node tests/scenario.mjs "$extension" "$url" "$work/report" "$report" "$work/baseline.html" "${queries[@]}"; then
         "${compose[@]}" logs
         exit 1
     fi
