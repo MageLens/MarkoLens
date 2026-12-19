@@ -14,7 +14,7 @@ if (preg_match('~^/[\w./-]+\.(?:css|m?js|png|jpe?g|gif|webp|svg|ico|woff2?)$~iD'
     }
 }
 
-$app = require __DIR__ . '/bootstrap.php';
+[$app] = require __DIR__ . '/bootstrap.php';
 try {
     $app->handleRequest();
 } finally {

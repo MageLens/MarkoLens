@@ -30,9 +30,11 @@ final class Coverage
         return $lines;
     }
 
-    public static function hit(string $name, int $line): void
+    /** Always true so an inline condition probe preserves short-circuit evaluation. */
+    public static function hit(string $name, int $line): true
     {
         self::$hits[$name][$line] = (self::$hits[$name][$line] ?? 0) + 1;
+        return true;
     }
 
     public static function path(TemplateResolverInterface $resolver, string $name): string

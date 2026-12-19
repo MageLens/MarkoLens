@@ -2,38 +2,80 @@
 
 declare(strict_types=1);
 
-use Latte\Engine;
-use Marko\View\{TemplateResolverInterface, ViewConfig};
+use Marko\View\TemplateResolverInterface;
 use MarkoLens\Coverage;
+use MarkoLens\TwigRuntime;
 use Twig\Environment;
 
-$app = require __DIR__ . '/bootstrap.php';
+// A module can render a view in its boot callback, before the first inventory compile.
+$dir = 'storage/markolens';
+if (!is_dir($dir)) {
+    mkdir($dir, 0700, true);
+}
+[$app, $engine] = require __DIR__ . '/bootstrap.php';
 $resolver = $app->container->get(TemplateResolverInterface::class);
-$twig = $app->container->get(ViewConfig::class)->extension() === '.twig';
-$engine = $app->container->get($twig ? Environment::class : Engine::class);
 
+// Discard lines collected while application boot callbacks warmed the cache.
+Coverage::takeLines();
 $files = [];
-foreach ($resolver->all() as $name) {
+foreach (templateNames($resolver, $app->modules) as $name) {
     $path = Coverage::path($resolver, $name);
-    // Compile without rendering. The exact same probes run on subsequent requests.
-    if ($twig) {
-        $engine->compileSource($engine->getLoader()->getSourceContext($name));
+    if (isset($files[$path])) {
+        continue;
+    }
+
+    if ($engine instanceof Environment) {
+        $map = TwigRuntime::sourceMap($engine, $engine->getLoader()->getSourceContext($name));
+        $lines = [];
+        foreach ($map['units'] as $unit) {
+            if (in_array($unit['kind'], ['expression', 'if', 'elseif', 'for'], true)) {
+                $lines[$unit['line']] = 0;
+            }
+        }
+        foreach ($map['references'] as $reference) {
+            if ($reference['form'] === 'tag' && in_array($reference['kind'], ['include', 'embed'], true)) {
+                $lines[$reference['line']] = 0;
+            }
+        }
+        ksort($lines);
+        $files[$path] = ['sha256' => $map['fingerprint'], 'lines' => $lines];
     } else {
         $engine->compile($name);
+        $files[$path] = ['sha256' => hash_file('sha256', $path), 'lines' => Coverage::takeLines()];
     }
-    $files[$path] = ['sha256' => hash_file('sha256', $path), 'lines' => Coverage::takeLines()];
 }
 if (!$files) {
     throw new RuntimeException('No Marko templates found');
 }
 ksort($files);
-$dir = 'storage/markolens';
-if (!is_dir($dir)) {
-    mkdir($dir, 0700, true);
-}
 $inventory = json_encode($files, JSON_THROW_ON_ERROR);
 if (file_put_contents("$dir/inventory.json", $inventory) !== strlen($inventory)
     || file_put_contents("$dir/hits.jsonl", '') !== 0) {
     throw new RuntimeException('Cannot initialize template coverage');
 }
 $app->shutdown();
+
+// all() lists short names once. Each provider can also be selected by its full name.
+function templateNames(TemplateResolverInterface $resolver, array $modules): Generator
+{
+    $providers = [];
+    foreach ($modules as $module) {
+        $target = $module->extra['marko']['templates_for'] ?? null;
+        $providers[basename(is_string($target) ? $target : $module->name)][] = $module->name;
+    }
+
+    foreach ($resolver->all() as $name) {
+        yield $name;
+        [$short, $template] = explode('::', $name, 2);
+        $group = $providers[$short] ?? [];
+        if (count($group) < 2) {
+            continue;
+        }
+        foreach ($group as $provider) {
+            $qualified = "{$provider}::$template";
+            if (array_any($resolver->getSearchedPaths($qualified), static fn (string $file) => is_file($file))) {
+                yield $qualified;
+            }
+        }
+    }
+}
