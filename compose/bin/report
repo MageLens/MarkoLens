@@ -13,3 +13,4 @@ for file in coverage-summary.json index.html; do
     "${compose[@]}" exec -T web cat "/app/storage/markolens/report/$file" > "$stage/$file"
 done
 mv "$stage/coverage-summary.json" "$stage/index.html" "$output/"
+printf 'MarkoLens report written to %s/index.html\n' "$output"

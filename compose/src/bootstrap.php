@@ -17,16 +17,17 @@ $app = new Application($root . '/vendor', $root . '/modules', $root . '/app');
 $app->initialize(useDiscoveryCache: false, configure: static function (ContainerInterface $container): void {
     // Keep Marko's module loader, escaping, slots and template functions.
     $extension = $container->get(ViewConfig::class)->extension();
+    $cache = getcwd() . '/storage/markolens/compiled';
     if ($extension === '.twig') {
         require __DIR__ . '/TwigCoverage.php';
         $engine = $container->get(Environment::class);
-        $engine->setCache(getcwd() . "/storage/markolens/compiled");
+        $engine->setCache($cache);
         $engine->addNodeVisitor(new TwigCoverage());
         $container->instance(Environment::class, $engine);
     } elseif ($extension === '.latte') {
         require __DIR__ . '/LatteCoverage.php';
         $engine = $container->get(Engine::class);
-        $engine->setCacheDirectory(getcwd() . "/storage/markolens/compiled");
+        $engine->setCacheDirectory($cache);
         $engine->addExtension(new LatteCoverage());
         $container->instance(Engine::class, $engine);
     } else {

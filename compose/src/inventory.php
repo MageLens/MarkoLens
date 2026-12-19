@@ -31,6 +31,9 @@ $dir = 'storage/markolens';
 if (!is_dir($dir)) {
     mkdir($dir, 0700, true);
 }
-file_put_contents("$dir/inventory.json", json_encode($files, JSON_THROW_ON_ERROR));
-file_put_contents("$dir/hits.jsonl", '');
+$inventory = json_encode($files, JSON_THROW_ON_ERROR);
+if (file_put_contents("$dir/inventory.json", $inventory) !== strlen($inventory)
+    || file_put_contents("$dir/hits.jsonl", '') !== 0) {
+    throw new RuntimeException('Cannot initialize template coverage');
+}
 $app->shutdown();

@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+set_exception_handler(static function (Throwable $error): never {
+    fwrite(STDERR, 'MarkoLens: ' . $error->getMessage() . PHP_EOL);
+    exit(1);
+});
+
 $dir = 'storage/markolens';
 $files = json_decode(file_get_contents("$dir/inventory.json"), true, flags: JSON_THROW_ON_ERROR);
 $records = fopen("$dir/hits.jsonl", 'r');
