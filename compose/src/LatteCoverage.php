@@ -15,7 +15,30 @@ use Latte\Compiler\Nodes\Html\ExpressionAttributeNode;
 use Latte\Engine;
 use Latte\Essential\Nodes\{ForNode, ForeachNode, IfNode, IncludeFileNode};
 use Latte\Extension;
+use Latte\Loader;
 use Marko\View\Latte\ModuleLoader;
+
+// Latte chooses the compiled PHP class before running compiler passes. The
+// same file can also be rendered through FileLoader on this very engine.
+final readonly class LatteCoverageLoader implements Loader
+{
+    public function __construct(private ModuleLoader $loader) {}
+
+    public function getUniqueId(string $name): string
+    {
+        return 'markolens:' . $this->loader->getUniqueId($name);
+    }
+
+    public function getContent(string $name): string
+    {
+        return $this->loader->getContent($name);
+    }
+
+    public function getReferredName(string $name, string $referringName): string
+    {
+        return $this->loader->getReferredName($name, $referringName);
+    }
+}
 
 final class LatteCoverage extends Extension
 {
@@ -24,7 +47,7 @@ final class LatteCoverage extends Extension
     public function beforeCompile(Engine $engine): void
     {
         // A factory can repurpose a resolved Marko engine with setLoader().
-        $this->measure = $engine->getLoader() instanceof ModuleLoader;
+        $this->measure = $engine->getLoader() instanceof LatteCoverageLoader;
     }
 
     public function getPasses(): array

@@ -9,39 +9,52 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
-use Marko\View\Exceptions\{InvalidTemplateException, TemplateNotFoundException};
 use Marko\View\Twig\ModuleLoader;
-use Twig\Error\LoaderError;
 use Twig\Loader\{ChainLoader, LoaderInterface};
 use Twig\Source;
+use WeakMap;
 
 // Twig can reuse an already loaded PHP class even after switching cache directories.
-final readonly class TwigCoverageLoader implements LoaderInterface
+final class TwigCoverageLoader implements LoaderInterface
 {
-    public function __construct(private LoaderInterface $loader) {}
+    /** @var WeakMap<Source, true> */
+    private static WeakMap $sources;
 
-    // At resolution, look for a Marko loader anywhere in the chain. At compile
-    // time, verify the file Twig actually chose, including any earlier override.
-    public static function handles(LoaderInterface $loader, ?Source $source = null): bool
+    private function __construct(private readonly ModuleLoader $loader)
     {
-        if ($loader instanceof self) {
-            $loader = $loader->loader;
+        self::$sources ??= new WeakMap();
+    }
+
+    // Keep references held by the application, including those to nested chains.
+    // A null result means the engine has no Marko loader to instrument.
+    public static function wrap(LoaderInterface $loader): ?LoaderInterface
+    {
+        if ($loader instanceof ModuleLoader) {
+            return new self($loader);
         }
-        if ($loader instanceof ChainLoader) {
-            return array_any($loader->getLoaders(), static fn ($child) => self::handles($child, $source));
+        if (!$loader instanceof ChainLoader) {
+            return $loader instanceof self ? $loader : null;
         }
-        if (!$loader instanceof ModuleLoader) {
-            return false;
+
+        $children = $loader->getLoaders();
+        $found = false;
+        foreach ($children as $key => $child) {
+            $wrapped = self::wrap($child);
+            if ($wrapped !== null) {
+                $children[$key] = $wrapped;
+                $found = true;
+            }
         }
-        if ($source === null) {
-            return true;
+        if ($children !== $loader->getLoaders()) {
+            // ChainLoader exposes append but no setter for its ordered children.
+            $loader->__construct($children);
         }
-        try {
-            // Marko's cache key is the absolute path resolved for this name.
-            return $loader->getCacheKey($source->getName()) === $source->getPath();
-        } catch (LoaderError|InvalidTemplateException|TemplateNotFoundException) {
-            return false;
-        }
+        return $found ? $loader : null;
+    }
+
+    public static function loaded(Source $source): bool
+    {
+        return isset(self::$sources[$source]);
     }
 
     public function getCacheKey(string $name): string
@@ -51,7 +64,11 @@ final readonly class TwigCoverageLoader implements LoaderInterface
 
     public function getSourceContext(string $name): Source
     {
-        return $this->loader->getSourceContext($name);
+        // Twig passes the selected source to the parser. Other loaders can serve
+        // the same name or file without inheriting Marko's probes.
+        $source = $this->loader->getSourceContext($name);
+        self::$sources[$source] = true;
+        return $source;
     }
 
     public function isFresh(string $name, int $time): bool

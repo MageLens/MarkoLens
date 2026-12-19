@@ -25,9 +25,11 @@ MarkoLens detects the installed Marko view module independently of `view.extensi
 
 MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report.
 
-MarkoLens checks the active loader again when compiling each template. Switching an engine to a filesystem loader for email leaves the email out of coverage. Twig can also use a nested `ChainLoader`. Only files that match Marko's resolution count, so a file that takes precedence over a Marko template in the chain leaves that template uncovered.
+MarkoLens gives Marko templates separate cache identifiers in both drivers. If an engine renders the same file through Marko and a filesystem loader, only the Marko render counts. Rendering an email through a filesystem loader leaves it out of coverage.
 
-Inventory reads Marko's own files and parses them with the application's view engine after boot. A named Twig engine may define filters, functions or `is` tests that the main view lacks. Inventory accepts these names without running them. The actual renderer validates them when compiling the template, so a typo in an unused template can go undetected. Twig templates have separate cache keys for coverage, including templates loaded during boot. The runtime defers parser setup so controllers can register globals before the first render.
+Twig keeps the application's original `ChainLoader` objects. MarkoLens wraps the Marko loaders inside each chain, leaving the other loaders and their order intact. Controllers can still inspect the chain and add loaders after boot. A template served by an earlier loader leaves the corresponding Marko file uncovered.
+
+Inventory reads Marko's own files and parses them with the application's view engine after boot. A named Twig engine may define filters, functions or `is` tests that the main view lacks. Inventory accepts these names without running them. The actual renderer validates them when compiling the template, so a typo in an unused template can go undetected. The runtime defers parser setup so controllers can register globals before the first render.
 
 After the tests finish, export the results before stopping the container.
 

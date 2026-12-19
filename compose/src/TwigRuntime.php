@@ -62,11 +62,14 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public static function instrument(Environment $engine, string $cache): void
     {
-        if (!TwigCoverageLoader::handles($engine->getLoader())) {
+        $loader = TwigCoverageLoader::wrap($engine->getLoader());
+        if ($loader === null) {
             return;
         }
         $engine->setCache($cache);
-        $engine->setLoader(new TwigCoverageLoader($engine->getLoader()));
+        if ($loader !== $engine->getLoader()) {
+            $engine->setLoader($loader);
+        }
         // The parser constructor and getNodeVisitors() both freeze extensions.
         // Keep Twig open for controller globals until it actually needs to parse.
         $engine->setParser((new ReflectionClass(TwigSourcePositions::class))->newLazyProxy(static function () use ($engine) {
@@ -80,11 +83,9 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function enterNode(Node $node, Environment $env): Node
     {
-        // Check the current loader once per compilation. Inline templates have
-        // no file path and included files get their own module.
+        // Each included template gets its own source, even inside an inline template.
         if ($node instanceof ModuleNode) {
-            $source = $node->getSourceContext();
-            $this->measure = $source->getPath() !== '' && TwigCoverageLoader::handles($env->getLoader(), $source);
+            $this->measure = TwigCoverageLoader::loaded($node->getSourceContext());
         }
         if (!$this->measure) {
             return $node;

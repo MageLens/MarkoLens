@@ -11,7 +11,7 @@ use Composer\Autoload\ClassLoader;
 use Latte\Engine;
 use Marko\Core\Application;
 use Marko\View\Latte\ModuleLoader as LatteModuleLoader;
-use MarkoLens\{EngineCoverage, LatteCoverage, TwigRuntime};
+use MarkoLens\{EngineCoverage, LatteCoverage, LatteCoverageLoader, TwigRuntime};
 use Twig\Environment;
 
 $root = getcwd();
@@ -35,9 +35,11 @@ if ($coverage->engineClass === Environment::class) {
 } else {
     require __DIR__ . '/LatteCoverage.php';
     $instrument = static function (Engine $engine) use ($cache): void {
-        if (!$engine->getLoader() instanceof LatteModuleLoader) {
+        $loader = $engine->getLoader();
+        if (!$loader instanceof LatteModuleLoader) {
             return;
         }
+        $engine->setLoader(new LatteCoverageLoader($loader));
         $engine->setCacheDirectory($cache);
         $engine->addExtension(new LatteCoverage());
     };

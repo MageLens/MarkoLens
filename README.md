@@ -26,10 +26,12 @@ The test builds a standalone copy of `compose/` before creating a temporary appl
 
 The controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name. Seven scenarios check how Marko shares engines and views.
 
-- `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. A nested `ChainLoader` serves both Marko templates and an email that shadows `catalog::unused`. The original Marko template must stay uncovered.
+- `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. The controller checks that it still has the original `ChainLoader`, inspects the nested chain and adds a loader that includes the partial. An email shadows `catalog::unused` in the chain, so the original Marko template must stay uncovered.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
 - `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits. Only the named Twig engine defines the partial's `preview_label` filter, `preview_message` function and `visible` test.
 - `.factory.twig` and `.factory.latte` use a view factory that creates a private engine for each view. Only the Twig view's engine has the `short_day` filter required by the hours template. An email factory resolves another Marko engine and replaces its loader with a filesystem loader.
+
+Each Latte scenario renders the same partial twice on one engine, once through Marko and once through a filesystem loader. The `.html.latte` scenario renders through Marko first. The others render through the filesystem first. In either order the report must show one hit per request.
 
 The second request also renders an email. Both requests must count toward coverage and the email must stay out of the report.
 
