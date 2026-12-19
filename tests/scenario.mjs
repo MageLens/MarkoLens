@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const [extension, url, output, report] = process.argv.slice(2);
+const twig = extension.endsWith('twig');
+const expected = twig ? { covered: 19, total: 26 } : { covered: 12, total: 18 };
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
 const browser = await chromium.launch();
@@ -22,23 +24,37 @@ try {
         assert.equal(await page.locator('p').textContent(), '€5');
         assert.equal(await page.locator('footer').textContent(), 'Market');
         assert.equal(await page.locator('input').inputValue(), '€5');
+        if (twig) {
+            assert.equal((await page.locator('h2').textContent()).trim(), 'MARKET HOURS');
+            assert.deepEqual(await page.locator('time').allTextContents(), ['Open saturday', 'Open sunday']);
+        }
 
         execFileSync(report, [output], { stdio: 'inherit' });
         const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
-        assert.deepEqual(Object.keys(files).sort(), [view('footer'), view('index'), view('unused'), original]);
-        assert.deepEqual(files[view('index')].lines, { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits });
+        const paths = [view('footer'), view('index'), view('unused'), original];
+        const index = { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits };
+        if (twig) {
+            paths.push(view('hours'));
+            index[10] = hits;
+            // Count the original expressions, including folded captures, but never apply's generated print.
+            assert.deepEqual(files[view('hours')].lines, {
+                1: hits, 3: hits, 4: hits, 7: 2 * hits, 9: hits, 11: 4 * hits, 14: 0,
+            });
+        }
+        assert.deepEqual(Object.keys(files).sort(), paths.sort());
+        assert.deepEqual(files[view('index')].lines, index);
         assert.deepEqual(files[view('footer')].lines, { 1: hits, 2: hits, 3: 2 * hits });
         assert.deepEqual(files[view('unused')].lines, { 6: 0 });
         // The first elseif is false, the second is true, the third must never run.
         assert.deepEqual(files[original].lines, { 1: hits, 2: 0, 3: hits, 4: 0, 5: hits, 7: hits, 8: 0, 9: 0 });
-        assert.deepEqual(totals, { covered: 12, total: 18 });
+        assert.deepEqual(totals, expected);
     }
 
     await page.goto(pathToFileURL(resolve(output, 'index.html')).href);
-    assert.match(await page.locator('body').textContent(), /12 \/ 18/);
-    assert.equal(await page.locator('.covered').count(), 12);
-    assert.equal(await page.locator('.missed').count(), 6);
-    assert.match(await page.locator('.missed').first().textContent(), /notice/);
+    assert.equal(await page.locator('header p').first().textContent(), `${expected.covered} / ${expected.total} executable lines covered`);
+    assert.equal(await page.locator('.covered').count(), expected.covered);
+    assert.equal(await page.locator('.missed').count(), expected.total - expected.covered);
+    assert.equal(await page.locator('.missed').filter({ hasText: 'notice' }).count(), 3);
     console.log(`.${extension} passed with fresh and cached templates`);
 } finally {
     await browser.close();

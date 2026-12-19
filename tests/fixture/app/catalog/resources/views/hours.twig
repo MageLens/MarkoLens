@@ -1,0 +1,15 @@
+{%
+    if available %}
+{% set heading %}{{ 'Market' }}{% endset %}
+{% set label %}{{
+    'hours' }}{% endset %}
+<h2>{% apply upper %}
+{{ heading }} {{ label }}
+{% endapply %}</h2>
+{%
+    for day in days %}
+{% set prefix %}Open{% endset %}<time>{{ prefix }} {% apply lower %}{{ day }}{% endapply %}</time>
+{% endfor %}
+{% else %}
+{% set heading %}{{ 'Closed' }}{% endset %}
+{% endif %}
