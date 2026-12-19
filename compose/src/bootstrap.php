@@ -7,7 +7,7 @@ use Latte\Engine;
 use Marko\Core\Application;
 use Marko\Core\Container\ContainerInterface;
 use Marko\Core\Module\ModuleRepositoryInterface;
-use MarkoLens\{LatteCoverage, TwigRuntime};
+use MarkoLens\{LatteCoverage, TwigSourcePositions, TwigRuntime};
 use Twig\Environment;
 
 $root = getcwd();
@@ -27,6 +27,10 @@ $app->initialize(useDiscoveryCache: false, configure: static function (Container
         $engine = $container->get(Environment::class);
         $engine->setCache($cache);
         $engine->addNodeVisitor(new TwigRuntime());
+        // Constructing Twig's parser freezes extensions. Let modules add filters until first use.
+        $engine->setParser((new ReflectionClass(TwigSourcePositions::class))->newLazyProxy(
+            static fn () => new TwigSourcePositions($engine),
+        ));
         $container->instance(Environment::class, $engine);
     } elseif (in_array('marko/view-latte', $modules, true)) {
         require __DIR__ . '/LatteCoverage.php';

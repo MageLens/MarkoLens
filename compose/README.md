@@ -29,10 +29,13 @@ Open `coverage/index.html` or read `coverage/coverage-summary.json`. To select a
 
 - Green lines executed at least once. Red lines had zero hits. Blank counts indicate unmeasured lines, including static markup.
 - The collector measures output expressions, dynamic attributes, `if` and `elseif` evaluations, loops and template includes. A false condition counts when evaluated. A condition skipped because an earlier branch matched gets no hit. Counts add up across all probes on a line and all requests since startup. Totals count distinct source lines.
+- Twig counts a multiline tag on its opening `{%` line and an output expression on its opening `{{` line. This includes constant expressions inside a `set` capture. An `apply` block counts the expressions in its body once per execution. Its generated output adds no extra hit.
 - A short name such as `catalog::footer` and a qualified name such as `original/catalog::footer` can select different files. The report separates their hits when paths differ and combines aliases of the same file.
 - The report includes active templates that no request rendered. It rejects a run with no requests or a changed inventoried source. Recreate the container for a fresh run.
 - Coverage is server-side. It does not measure browser JavaScript, ordinary PHP, individual condition outcomes or every engine-specific tag.
 
 ## Runtime boundaries
 
-The server uses Marko's standard application boot and request handling with an instrumented view engine. Custom front-controller code in `public/index.php` is bypassed. The project is mounted read-only. Compiled views, hit records and other `storage/` contents live in temporary memory and disappear when the container stops. Applications that need existing files in `storage/` or extra services require additional configuration.
+The server uses Marko's standard application boot and request handling with an instrumented view engine. Custom front-controller code in `public/index.php` is bypassed. MarkoLens extends Twig's default parser to preserve source positions during compilation. Applications that replace the parser with `Environment::setParser()` are outside the tested configuration.
+
+The project is mounted read-only. Compiled views, hit records and other `storage/` contents live in temporary memory and disappear when the container stops. Applications that need existing files in `storage/` or extra services require additional configuration.
