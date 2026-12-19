@@ -8,7 +8,7 @@ Follow the [Compose quick start](compose/README.md). You can copy `compose/` on 
 
 ## Run the end-to-end test
 
-Use Docker Compose v2 or newer, Bash, Node.js 22 or 24, PHP 8.6, Composer 2 and unzip.
+Use Docker Compose v2 or newer, Bash, curl, Node.js 22 or 24, PHP 8.6, Composer 2 and unzip.
 
 ```sh
 npm ci
@@ -16,7 +16,9 @@ npx playwright install --with-deps chromium
 npm test
 ```
 
-The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. The route renders two footers, one selected by short name and one by the original module's full name. Chromium checks the page twice, then opens the offline report. Each run verifies line counts, conditional attributes, startup rendering, unchanged sources and rejection of stale results.
+The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
+
+The route renders two footers, one selected by short name and one by the original module's full name. The Twig module registers an environment with a custom filter and warms a footer during boot. The tests verify individual line counts, conditional attributes, template includes, unchanged sources and rejection of stale results.
 
 ## How it works
 

@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
+use ReflectionProperty;
 use Twig\Attribute\YieldReady;
 use Twig\Compiler;
 use Twig\Environment;
 use Twig\Node\{ForNode, IfNode, IncludeNode, Node, Nodes, PrintNode, SetNode};
-use Twig\Node\Expression\ConstantExpression;
+use Twig\Node\Expression\{AbstractExpression, ConstantExpression, FunctionExpression};
 use Twig\NodeVisitor\NodeVisitorInterface;
 use Twig\Parser;
 use Twig\Token;
+
+require __DIR__ . '/TwigCoverageLoader.php';
 
 // Keep the opening delimiters used by TwigCodeCoverage before Twig drops them.
 final class TwigSourcePositions extends Parser
@@ -19,6 +22,13 @@ final class TwigSourcePositions extends Parser
     public function getCurrentToken(): Token
     {
         $token = parent::getCurrentToken();
+        // Twig uses the opening parenthesis for calls. TwigCodeCoverage uses the function name.
+        if ($token->test(Token::OPERATOR_TYPE, '(')) {
+            $name = $this->getStream()->look(-1);
+            if ($name->test(Token::NAME_TYPE, ['include', 'sw_include']) && $name->getLine() !== $token->getLine()) {
+                return new Token(Token::OPERATOR_TYPE, '(', $name->getLine(), $token->getOffset());
+            }
+        }
         if ($token->test(Token::NAME_TYPE, ['if', 'for', 'include', 'embed', 'block'])) {
             $start = $this->getStream()->look(-1);
             // Tag parsers use the keyword line. Two keywords can share a line
@@ -48,6 +58,17 @@ final class TwigSourcePositions extends Parser
 
 final class TwigRuntime implements NodeVisitorInterface
 {
+    public static function instrument(Environment $engine, string $cache): void
+    {
+        $engine->setCache($cache);
+        $engine->setLoader(new TwigCoverageLoader($engine->getLoader()));
+        // Boot may have initialized Twig's extensions, closing addNodeVisitor().
+        // Attach to the runtime parser's visitor list, retaining the application's passes.
+        $parser = new TwigSourcePositions($engine);
+        (new ReflectionProperty(Parser::class, 'visitors'))->setValue($parser, [...$engine->getNodeVisitors(), new self()]);
+        $engine->setParser($parser);
+    }
+
     public function enterNode(Node $node, Environment $env): Node
     {
         if ($node instanceof IfNode) {
@@ -57,7 +78,7 @@ final class TwigRuntime implements NodeVisitorInterface
             $line = $node->getTemplateLine();
             for ($i = 0; $i < count($tests); $i += 2) {
                 $condition = $tests->getNode((string) $i);
-                $tests->setNode((string) $i, new TwigProbe(['condition' => $condition], [], $line));
+                $tests->setNode((string) $i, new TwigProbe(['expression' => $condition], [], $line));
                 $body = $tests->getNode((string) ($i + 1));
                 if (!$body->hasAttribute('markolens_elseif_line')) {
                     break;
@@ -78,6 +99,9 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function leaveNode(Node $node, Environment $env): Node
     {
+        if ($node instanceof FunctionExpression && in_array($node->getAttribute('name'), ['include', 'sw_include'], true)) {
+            return new TwigProbe(['expression' => $node], [], $node->getTemplateLine());
+        }
         if ($node instanceof SetNode && $node->getNode('values')->hasAttribute('markolens_print_line')) {
             $line = $node->getNode('values')->getAttribute('markolens_print_line');
         } elseif (($node instanceof PrintNode && !$node->hasAttribute('markolens_generated'))
@@ -97,14 +121,15 @@ final class TwigRuntime implements NodeVisitorInterface
 }
 
 #[YieldReady]
-final class TwigProbe extends Node
+final class TwigProbe extends AbstractExpression
 {
     public function compile(Compiler $compiler): void
     {
         $line = $this->getTemplateLine();
         $hit = '\\MarkoLens\\Coverage::hit($this->getTemplateName(), ' . $line . ')';
-        if ($this->hasNode('condition')) {
-            $compiler->raw("($hit && (")->subcompile($this->getNode('condition'))->raw('))');
+        if ($this->hasNode('expression')) {
+            // The probe always returns true. Preserve the expression's value and evaluation order.
+            $compiler->raw("($hit ? (")->subcompile($this->getNode('expression'))->raw(') : null)');
         } else {
             $compiler->write("$hit;\n");
         }

@@ -34,7 +34,7 @@ foreach (templateNames($resolver, $app->modules) as $name) {
             }
         }
         foreach ($map['references'] as $reference) {
-            if ($reference['form'] === 'tag' && in_array($reference['kind'], ['include', 'embed'], true)) {
+            if (in_array($reference['kind'], ['include', 'embed'], true)) {
                 $lines[$reference['line']] = 0;
             }
         }
