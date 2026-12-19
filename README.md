@@ -34,13 +34,17 @@ The controller resolves an engine to render a partial. In Twig, a named or anony
 
 Each Latte scenario renders the same partial twice on one engine, once through Marko and once through a filesystem loader. The `.html.latte` scenario renders through Marko first. The others render through the filesystem first. In either order the report must show one hit per request.
 
-The second request also renders an email. Both requests must count toward coverage and the email must stay out of the report.
+The second request also renders an email. Every request must count toward coverage and the email must stay out of the report.
+
+The `.restored.twig` scenario adds four requests. They restore the saved loader inside a new theme-first `ChainLoader`, enable debug mode, disable strict variables, or combine the theme with debug mode. Each request must preserve the baseline HTML and all three footer lines. A template served by the theme must leave the corresponding Marko file uncovered.
 
 The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include` and unchanged sources. Chromium searches and sorts the offline directory tree, follows links and checks the hit counts on every source page against the JSON summary. Reusing the output directory with fewer templates must remove obsolete pages. A rejected export must preserve the previous report.
 
 ## How it works
 
 Marko resolves both short and qualified template names. Each physical file appears once in the report. [MageLens/TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) maps Twig source lines, references and fingerprints using the application's Twig environment. A Marko runtime adapter records executed Twig nodes. Latte uses a compiler pass for both inventory and counters. The report merges request records across fresh and cached renders and checks source hashes.
+
+The web image uses the same OpenTelemetry PHP extension as MageLens. Its hooks identify the sources Twig loads through Marko and keep the compiled classes for coverage separate from boot and filesystem renders. The collector runs locally and installs no telemetry exporter.
 
 The report image pins MageLens 1.11.1 by archive digest and Core 0.3.0 by npm lockfile. MarkoLens passes verified source text and line hits to MageLens’s `scopedFile`, `writeTree` and `directoryView`. Core supplies the overview, line states, metrics, templates, styles and browser script. When updating MageLens, check the imported modules under `compose/bin/` against the pinned release.
 

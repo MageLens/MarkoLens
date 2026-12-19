@@ -61,6 +61,10 @@ final class EngineCoverage
             in_array('marko/view-latte', $modules, true) => [Engine::class, LatteView::class],
             default => throw new RuntimeException('Install marko/view-twig or marko/view-latte for template coverage.'),
         };
+        if ($this->engineClass === Environment::class) {
+            require_once __DIR__ . '/TwigLoaderHooks.php';
+            TwigLoaderHooks::register();
+        }
         $container->setPluginInterceptor(new EngineInterceptor($container->get(PluginInterceptor::class), $this));
     }
 

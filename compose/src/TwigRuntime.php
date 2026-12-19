@@ -9,11 +9,8 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
-use Marko\View\Twig\ModuleLoader;
 use ReflectionClass;
-use ReflectionMethod;
 use ReflectionProperty;
-use Stringable;
 use Twig\Attribute\YieldReady;
 use Twig\Compiler;
 use Twig\Environment;
@@ -22,32 +19,8 @@ use Twig\Node\Expression\{AbstractExpression, ConstantExpression};
 use Twig\NodeVisitor\NodeVisitorInterface;
 use Twig\Parser;
 use Twig\Token;
-use WeakReference;
 
-require __DIR__ . '/TwigCoverageLoader.php';
 require __DIR__ . '/TwigIncludeCalls.php';
-
-// Twig appends optionsHash to the loader key on every class lookup. A saved
-// Marko loader bypasses our decorator and can return the very same path as a
-// filesystem loader. Include the active loader in the signature before Twig
-// can reuse a class compiled during boot or a filesystem preview.
-final readonly class TwigTemplateSignature implements Stringable
-{
-    private WeakReference $engine;
-    private string $options;
-
-    public function __construct(Environment $engine)
-    {
-        $this->engine = WeakReference::create($engine);
-        $this->options = (new ReflectionMethod(Environment::class, 'getOptionsHash'))->invoke($engine);
-    }
-
-    public function __toString(): string
-    {
-        $module = $this->engine->get()?->getLoader() instanceof ModuleLoader;
-        return ($module ? ':markolens:module:' : ':markolens:') . $this->options;
-    }
-}
 
 // Keep the opening delimiters used by TwigCodeCoverage before Twig drops them.
 final class TwigSourcePositions extends Parser
@@ -88,15 +61,10 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public static function instrument(Environment $engine, string $cache): void
     {
-        $loader = TwigCoverageLoader::wrap($engine->getLoader());
-        if ($loader === null) {
+        if (!TwigLoaderHooks::track($engine)) {
             return;
         }
         $engine->setCache($cache);
-        if ($loader !== $engine->getLoader()) {
-            $engine->setLoader($loader);
-        }
-        (new ReflectionProperty(Environment::class, 'optionsHash'))->setValue($engine, new TwigTemplateSignature($engine));
         // The parser constructor and getNodeVisitors() both freeze extensions.
         // Keep Twig open for controller globals until it actually needs to parse.
         $engine->setParser((new ReflectionClass(TwigSourcePositions::class))->newLazyProxy(static function () use ($engine) {
@@ -112,8 +80,7 @@ final class TwigRuntime implements NodeVisitorInterface
     {
         // Each included template gets its own source, even inside an inline template.
         if ($node instanceof ModuleNode) {
-            $this->measure = $env->getLoader() instanceof ModuleLoader
-                || TwigCoverageLoader::loaded($node->getSourceContext());
+            $this->measure = TwigLoaderHooks::loaded($node->getSourceContext());
         }
         if (!$this->measure) {
             return $node;

@@ -8,9 +8,19 @@ WORKDIR /tools
 COPY composer.json composer.lock ./
 RUN composer install --prefer-dist --no-dev --no-plugins --no-scripts --no-interaction --no-progress
 
+# Use the same native PHP hooks as MageLens. Build against the runtime ABI.
+FROM ${PHP_IMAGE} AS hooks
+WORKDIR /tmp/hooks
+ADD --checksum=sha256:796676e071b2c6502c4dbdacccd1a2b29e12bf81d5d514b7ba85ce37de232073 https://pecl.php.net/get/opentelemetry-1.5.0.tgz /tmp/hooks.tgz
+RUN tar -xzf /tmp/hooks.tgz --strip-components=1 opentelemetry-1.5.0 \
+    && phpize && ./configure && make -j2
+
 FROM ${PHP_IMAGE}
 
 WORKDIR /opt/markolens
+COPY --from=hooks /tmp/hooks/modules/opentelemetry.so /tmp/hooks/LICENSE ./hooks/
+RUN echo 'extension=/opt/markolens/hooks/opentelemetry.so' > "$PHP_INI_DIR/conf.d/markolens-hooks.ini" \
+    && php -r 'if (!function_exists("OpenTelemetry\\Instrumentation\\hook")) exit(1);'
 COPY --chmod=0644 LICENSE ./
 # Load only the shared parser. Marko supplies its own Twig engine and extensions.
 COPY --from=tools /tools/vendor/magelens/twig-code-coverage/src/ ./twig-code-coverage/
