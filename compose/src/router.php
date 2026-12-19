@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use Latte\Engine;
 use Marko\View\TemplateResolverInterface;
 use MarkoLens\Coverage;
 
@@ -19,11 +20,11 @@ if (preg_match('~^/[\w./-]+\.(?:css|m?js|png|jpe?g|gif|webp|svg|ico|woff2?)$~iD'
     }
 }
 
-[$app] = require __DIR__ . '/bootstrap.php';
+[$app, $coverage] = require __DIR__ . '/bootstrap.php';
 Coverage::beginRequest();
 try {
     $app->handleRequest();
 } finally {
-    Coverage::record($app->container->get(TemplateResolverInterface::class));
+    Coverage::record($coverage->engineClass === Engine::class ? $app->container->get(TemplateResolverInterface::class) : null);
     $app->shutdown();
 }

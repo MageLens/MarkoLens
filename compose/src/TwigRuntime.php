@@ -56,9 +56,9 @@ final class TwigSourcePositions extends Parser
 
 final class TwigRuntime implements NodeVisitorInterface
 {
-    private bool $measure = false;
+    private ?string $path = null;
 
-    // Called at the first Marko compilation, after the application has had
+    // Called at the first project file compilation, after the application has had
     // its normal opportunity to register globals and extensions.
     public static function instrument(Environment $engine): void
     {
@@ -73,9 +73,9 @@ final class TwigRuntime implements NodeVisitorInterface
     {
         // Each included template gets its own source, even inside an inline template.
         if ($node instanceof ModuleNode) {
-            $this->measure = TwigLoaderHooks::loaded($node->getSourceContext());
+            $this->path = Coverage::projectPath($node->getSourceContext()->getPath());
         }
-        if (!$this->measure) {
+        if ($this->path === null) {
             return $node;
         }
         if ($node instanceof IfNode) {
@@ -85,7 +85,7 @@ final class TwigRuntime implements NodeVisitorInterface
             $line = $node->getTemplateLine();
             for ($i = 0; $i < count($tests); $i += 2) {
                 $condition = $tests->getNode((string) $i);
-                $tests->setNode((string) $i, new TwigProbe(['expression' => $condition], [], $line));
+                $tests->setNode((string) $i, new TwigProbe(['expression' => $condition], ['path' => $this->path], $line));
                 $body = $tests->getNode((string) ($i + 1));
                 if (!$body->hasAttribute('markolens_elseif_line')) {
                     break;
@@ -106,11 +106,11 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function leaveNode(Node $node, Environment $env): Node
     {
-        if (!$this->measure) {
+        if ($this->path === null) {
             return $node;
         }
         if ($node->hasAttribute('markolens_include_line')) {
-            return new TwigProbe(['expression' => $node], [], $node->getAttribute('markolens_include_line'));
+            return new TwigProbe(['expression' => $node], ['path' => $this->path], $node->getAttribute('markolens_include_line'));
         }
         if ($node instanceof SetNode && $node->getNode('values')->hasAttribute('markolens_print_line')) {
             $line = $node->getNode('values')->getAttribute('markolens_print_line');
@@ -121,7 +121,7 @@ final class TwigRuntime implements NodeVisitorInterface
             return $node;
         }
 
-        return new Nodes([new TwigProbe([], [], $line), $node], $line);
+        return new Nodes([new TwigProbe([], ['path' => $this->path], $line), $node], $line);
     }
 
     public function getPriority(): int
@@ -136,7 +136,7 @@ final class TwigProbe extends AbstractExpression
     public function compile(Compiler $compiler): void
     {
         $line = $this->getTemplateLine();
-        $hit = '\\MarkoLens\\Coverage::hit($this->getTemplateName(), ' . $line . ')';
+        $hit = '\\MarkoLens\\TwigLoaderHooks::hit($this, ' . var_export($this->getAttribute('path'), true) . ', ' . $line . ')';
         if ($this->hasNode('expression')) {
             // The probe always returns true. Preserve the expression's value and evaluation order.
             $compiler->raw("($hit ? (")->subcompile($this->getNode('expression'))->raw(') : null)');

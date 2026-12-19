@@ -47,25 +47,29 @@ final class Coverage
         return true;
     }
 
-    public static function path(TemplateResolverInterface $resolver, string $name): string
+    // Both inventory and compiled Twig probes use canonical project-relative paths.
+    public static function projectPath(string $file): ?string
     {
-        $path = realpath($resolver->resolve($name));
-        $root = getcwd() . '/';
-        if (!$path || !str_starts_with($path, $root)) {
-            throw new RuntimeException("Template outside the project: $name");
+        if ($file === '') {
+            return null;
         }
-
-        return substr($path, strlen($root));
+        $path = realpath($file);
+        $root = getcwd() . '/';
+        return $path && str_starts_with($path, $root) && is_file($path) ? substr($path, strlen($root)) : null;
     }
 
-    public static function record(TemplateResolverInterface $resolver): void
+    public static function record(?TemplateResolverInterface $latte): void
     {
-        // Short and vendor-qualified names can resolve to the same template.
-        $files = [];
-        foreach (self::$hits as $name => $lines) {
-            $path = self::path($resolver, $name);
-            foreach ($lines as $line => $hits) {
-                $files[$path][$line] = ($files[$path][$line] ?? 0) + $hits;
+        // Twig probes already carry their physical source. Only Latte records names.
+        $files = self::$hits;
+        if ($latte !== null) {
+            $files = [];
+            foreach (self::$hits as $name => $lines) {
+                $path = self::projectPath($latte->resolve($name))
+                    ?? throw new RuntimeException("Template outside the project: $name");
+                foreach ($lines as $line => $hits) {
+                    $files[$path][$line] = ($files[$path][$line] ?? 0) + $hits;
+                }
             }
         }
 

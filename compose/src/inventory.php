@@ -43,13 +43,14 @@ if ($engine instanceof Environment) {
 }
 $files = [];
 foreach (templateNames($resolver, $app->modules) as $name) {
-    $path = Coverage::path($resolver, $name);
+    $source = $twig !== null ? $moduleLoader->getSourceContext($name) : null;
+    $path = Coverage::projectPath($source?->getPath() ?? $resolver->resolve($name))
+        ?? throw new RuntimeException("Template outside the project: $name");
     if (isset($files[$path])) {
         continue;
     }
 
     if ($twig !== null) {
-        $source = $moduleLoader->getSourceContext($name);
         $map = $twig->parse($source);
         $lines = $includes->linesFor($source);
         foreach ($map['units'] as $unit) {

@@ -29,9 +29,9 @@ MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and
 
 You can save a Marko loader during boot, switch to a filesystem loader and restore the original loader on the same engine. Only Marko renders count, even when both loaders refer to the same file. Latte checks the active loader when the template runs, since a restored loader can reuse a class compiled during a filesystem preview.
 
-Twig keeps the application's loaders and their order. Controllers can inspect a `ChainLoader`, add loaders or build a new chain around a saved Marko loader after boot. MarkoLens waits until Twig selects a Marko template to instrument the engine, so boot can finish with only filesystem loaders. When an earlier theme loader serves a template, the corresponding Marko file stays uncovered.
+Twig keeps the application's loaders and their order. Controllers can inspect a `ChainLoader`, add loaders or build a new chain around a saved Marko loader after boot. MarkoLens observes which loader supplies a cache key or source during each load. When an earlier theme loader serves a template, the corresponding Marko file stays uncovered.
 
-MarkoLens separates compiled classes for Marko and filesystem templates when Twig uses a loader key. Twig keeps its cache, loader keys, debug mode and strict variable settings. After `removeCache()`, Twig uses its own per-name key. A template already loaded under that key can still run after a loader switch. Coverage follows the template Twig executes.
+When Marko and a filesystem loader return the same cache key, Twig can reuse the same compiled class and wrapper. The first compilation determines the visible `_self` and `getTemplateName()` values. MarkoLens preserves that identity in either loader order. It checks eligibility at execution so a filesystem preview contributes no hits. After `removeCache()`, Twig can reuse a previously loaded template without consulting the new loader. MarkoLens respects that choice.
 
 Twig can compile a Marko template during boot and retain its `TemplateWrapper` for later use. MarkoLens adds probes at compilation and starts counting just before request handling. Rendering that wrapper during the request counts, including through `{{ include(footer) }}`. Boot renders contribute no hits.
 
@@ -58,7 +58,8 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 - Twig counts a multiline tag on its opening `{%` line and an output expression on its opening `{{` line. This includes constant expressions inside a `set` capture. An `apply` block counts the expressions in its body once per execution. Its generated output adds no extra hit.
 - Twig calls such as `include('catalog::footer')` and `(include)('catalog::footer')` count on the function name's line, even inside a `set` assignment. Calls skipped by a conditional expression get no hit. A macro declaration named `include` adds no executable line.
 - Twig sources without a file path, including named and anonymous `createTemplate()` strings, are omitted. Files rendered or included by those templates still count.
-- A short name such as `catalog::footer` and a qualified name such as `original/catalog::footer` can select different files. The report separates their hits when paths differ and combines aliases of the same file.
+- Each Twig probe stores the physical source's canonical project-relative path. Different engines can use the same logical name for different files. Aliases count together only when they resolve to the same physical path. For example, a second resolver can select `unused.email.twig` for `catalog::unused` while the default resolver selects `unused.twig`.
+- The startup inventory uses the application's default resolver and qualified module names. A `.twig` inventory also discovers `.email.twig` files. Export rejects hits on project files or lines absent from the inventory. It also checks each inventoried path and source hash before publishing a report. Only local project files are eligible.
 - The report includes active templates that no request rendered. It rejects a run with no requests or a changed inventoried source. Recreate the container for a fresh run.
 - Coverage is server-side. It does not measure browser JavaScript, ordinary PHP, individual condition outcomes or every engine-specific tag.
 
@@ -66,7 +67,7 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 
 The server uses Marko's standard application boot and request handling with an instrumented view engine. Custom front-controller code in `public/index.php` is bypassed. MarkoLens extends Twig's default parser to preserve source positions during compilation. Applications that replace the parser with `Environment::setParser()` are outside the tested configuration.
 
-The Twig adapter uses the private parser visitor list and hooks into Twig's `getTemplateClass()` and `compileSource()` methods and the Marko loader's `getCacheKey()` and `getSourceContext()`. When upgrading Twig or Marko, run the restored-loader and retained-wrapper scenarios to verify class reuse and request counts.
+The Twig adapter uses the private parser visitor list. It observes Twig's template loads, loader changes, cache key and source lookups, and compilation. Use a fresh cache for the coverage server. Classes compiled outside MarkoLens lack probes. When upgrading Twig or Marko, run the resolver, loader and retained-wrapper scenarios to verify template identity and request counts.
 
 The project is mounted read-only. Compiled views, hit records and other `storage/` contents live in temporary memory and disappear when the container stops. Applications that need existing files in `storage/` or extra services require additional configuration.
 

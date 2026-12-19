@@ -7,6 +7,10 @@
 
 declare(strict_types=1);
 
+use MarkoLens\Coverage;
+
+require __DIR__ . '/Coverage.php';
+
 set_exception_handler(static function (Throwable $error): never {
     fwrite(STDERR, 'MarkoLens: ' . $error->getMessage() . PHP_EOL);
     exit(1);
@@ -22,6 +26,9 @@ $requests = 0;
 while (($record = fgets($records)) !== false) {
     ++$requests;
     foreach (json_decode($record, true, flags: JSON_THROW_ON_ERROR) as $path => $lines) {
+        if (!isset($files[$path])) {
+            throw new RuntimeException("Unexpected template hit: $path is outside the startup inventory.");
+        }
         foreach ($lines as $line => $hits) {
             if (!isset($files[$path]['lines'][$line]) || !is_int($hits) || $hits < 1) {
                 throw new RuntimeException("Unexpected template hit: $path:$line");
@@ -37,7 +44,7 @@ if (!$requests) {
 
 $sources = [];
 foreach ($files as $path => $file) {
-    $source = file_get_contents($path);
+    $source = Coverage::projectPath($path) === $path ? file_get_contents($path) : false;
     if ($source === false || hash('sha256', $source) !== $file['sha256']) {
         throw new RuntimeException("Template changed during coverage: $path. Recreate the container.");
     }
