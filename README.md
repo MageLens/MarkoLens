@@ -18,11 +18,12 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-The controller renders a partial through an engine it resolves directly. The main view renders two footers, one selected by short name and one by the original module's full name. Five scenarios check how Marko shares engines and views.
+The controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name. Seven scenarios check how Marko shares engines and views.
 
 - `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
-- `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The controller's separate engine and the view's engine both contribute hits.
+- `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits.
+- `.factory.twig` and `.factory.latte` use a view factory that creates a private engine for each view. Only the Twig view's engine has the `short_day` filter required by the hours template.
 
 The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include`, unchanged sources and rejection of stale results.
 

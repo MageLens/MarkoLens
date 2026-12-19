@@ -8,8 +8,13 @@ use Closure;
 use Latte\Engine;
 use Marko\Core\Container\Container;
 use Marko\Core\Module\ModuleRepositoryInterface;
+use Marko\Core\Plugin\PluginInterceptedInterface;
 use Marko\Core\Plugin\PluginInterceptor;
+use Marko\View\Latte\LatteView;
+use Marko\View\Twig\TwigView;
+use Marko\View\ViewInterface;
 use Override;
+use ReflectionProperty;
 use RuntimeException;
 use Twig\Environment;
 use WeakMap;
@@ -24,9 +29,7 @@ final readonly class EngineInterceptor extends PluginInterceptor
     public function createProxy(string $originalId, string $resolvedId, object $target): object
     {
         $service = $this->plugins->createProxy($originalId, $resolvedId, $target);
-        if ($originalId === $this->coverage->engineClass) {
-            $this->coverage->observe($service);
-        }
+        $this->coverage->observe($service);
         return $service;
     }
 }
@@ -34,6 +37,7 @@ final readonly class EngineInterceptor extends PluginInterceptor
 final class EngineCoverage
 {
     public readonly string $engineClass;
+    private readonly string $viewClass;
 
     /** @var WeakMap<Environment|Engine, true> */
     private WeakMap $engines;
@@ -47,17 +51,33 @@ final class EngineCoverage
     public function configure(Container $container): void
     {
         $modules = array_column($container->get(ModuleRepositoryInterface::class)->all(), 'name');
-        $this->engineClass = match (true) {
-            in_array('marko/view-twig', $modules, true) => Environment::class,
-            in_array('marko/view-latte', $modules, true) => Engine::class,
+        [$this->engineClass, $this->viewClass] = match (true) {
+            in_array('marko/view-twig', $modules, true) => [Environment::class, TwigView::class],
+            in_array('marko/view-latte', $modules, true) => [Engine::class, LatteView::class],
             default => throw new RuntimeException('Install marko/view-twig or marko/view-latte for template coverage.'),
         };
         $container->setPluginInterceptor(new EngineInterceptor($container->get(PluginInterceptor::class), $this));
     }
 
-    public function observe(Environment|Engine $engine): void
+    // View factories can configure their own engine without resolving it as a service.
+    public function engineFor(object $service): Environment|Engine|null
     {
-        if (isset($this->engines[$engine])) {
+        if ($service instanceof $this->engineClass) {
+            return $service;
+        }
+        if ($service instanceof ViewInterface && $service instanceof PluginInterceptedInterface) {
+            $service = $service->getPluginTarget();
+        }
+        if ($service instanceof $this->viewClass) {
+            return (new ReflectionProperty($this->viewClass, 'engine'))->getValue($service);
+        }
+        return null;
+    }
+
+    public function observe(object $service): void
+    {
+        $engine = $this->engineFor($service);
+        if ($engine === null || isset($this->engines[$engine])) {
             return;
         }
         $this->engines[$engine] = true;

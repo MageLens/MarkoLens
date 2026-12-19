@@ -24,7 +24,8 @@ final class CatalogController
             $twig = $this->container->get($preview ?? Environment::class);
             $twig->addGlobal('catalogMessage', 'Open today');
             // Both named and anonymous inline templates include a real file.
-            $partial = $twig->createTemplate("{{ include('catalog::partial') }}", $preview)->render();
+            $inline = "{% if catalogMessage %}{{ include('catalog::partial') }}{% endif %}";
+            $partial = $twig->createTemplate($inline, $preview)->render();
         } else {
             $latte = $this->container->get($preview ?? Engine::class);
             if ($latte === $this->container->get($preview ?? Engine::class)) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use MageLens\TwigCodeCoverage\TemplateParser;
 use Marko\View\TemplateResolverInterface;
+use Marko\View\ViewInterface;
 use MarkoLens\Coverage;
 use MarkoLens\TwigIncludeCalls;
 use Twig\Environment;
@@ -13,8 +14,10 @@ $dir = 'storage/markolens';
 if (!is_dir($dir)) {
     mkdir($dir, 0700, true);
 }
-[$app, $inventoryEngine] = require __DIR__ . '/bootstrap.php';
-$engine = $inventoryEngine();
+[$app, $coverage] = require __DIR__ . '/bootstrap.php';
+// Resolve the application's view even when transient. Its factory may supply custom filters.
+$view = $app->container->get(ViewInterface::class);
+$engine = $coverage->engineFor($view) ?? $app->container->get($coverage->engineClass);
 $resolver = $app->container->get(TemplateResolverInterface::class);
 
 // Discard lines collected while application boot callbacks warmed the cache.

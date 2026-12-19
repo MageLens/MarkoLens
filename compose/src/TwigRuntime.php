@@ -70,6 +70,11 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function enterNode(Node $node, Environment $env): Node
     {
+        // createTemplate() has no file path, even when the caller provides a name.
+        // Files included by an inline template get their own source context.
+        if ($node->getSourceContext()?->getPath() === '') {
+            return $node;
+        }
         if ($node instanceof IfNode) {
             // Twig alternates condition and body nodes. A probe inside the condition
             // runs even when it is false, but only if execution reaches that test.
@@ -98,6 +103,9 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function leaveNode(Node $node, Environment $env): Node
     {
+        if ($node->getSourceContext()?->getPath() === '') {
+            return $node;
+        }
         if ($node->hasAttribute('markolens_include_line')) {
             return new TwigProbe(['expression' => $node], [], $node->getAttribute('markolens_include_line'));
         }
