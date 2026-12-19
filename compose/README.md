@@ -1,3 +1,9 @@
+<!--
+Copyright (c)  MageLens
+SPDX-License-Identifier: Elastic-2.0
+License: see LICENSE in the repository root.
+-->
+
 # Measure Marko template coverage
 
 Use a disposable local test application with dependencies already installed. This version targets Marko 0.18 on PHP 8.6 with either `marko/view-twig` or `marko/view-latte`. The project needs its standard `public/`, `storage/` and `vendor/` directories. Use test credentials and services. Application code runs normally and can still write to external databases.
@@ -49,3 +55,7 @@ Open `coverage/index.html` or read `coverage/coverage-summary.json`. Keep the `c
 The server uses Marko's standard application boot and request handling with an instrumented view engine. Custom front-controller code in `public/index.php` is bypassed. MarkoLens extends Twig's default parser to preserve source positions during compilation. Applications that replace the parser with `Environment::setParser()` are outside the tested configuration.
 
 The project is mounted read-only. Compiled views, hit records and other `storage/` contents live in temporary memory and disappear when the container stops. Applications that need existing files in `storage/` or extra services require additional configuration.
+
+## License
+
+MarkoLens is distributed under the [Elastic License 2.0](LICENSE). Third-party dependencies retain their own licenses.

@@ -1,5 +1,6 @@
 {
     "name": "magelens/markolens-tools",
+    "license": "Elastic-2.0",
     "repositories": [
         {
             "type": "vcs",

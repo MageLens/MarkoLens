@@ -1,3 +1,7 @@
+# Copyright (c)  MageLens
+# SPDX-License-Identifier: Elastic-2.0
+# License: see LICENSE in the repository root.
+
 services:
   web:
     # Serve the fixture's own public/index.php with no coverage bootstrap or router.

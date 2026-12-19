@@ -1,3 +1,9 @@
+<!--
+Copyright (c)  MageLens
+SPDX-License-Identifier: Elastic-2.0
+License: see LICENSE in the repository root.
+-->
+
 # MarkoLens
 
 MarkoLens shows which Twig or Latte template lines a browser test executed in a [Marko PHP](https://github.com/marko-php/marko) application. Its offline report uses the [MageLens directory and source pages](https://github.com/MageLens/MageLens/tree/v1.11.1/compose/bin/combined-report) and [Core coverage components](https://github.com/MageLens/Core/tree/v0.3.0/shared-coverage). The JSON summary contains project-relative source paths and hit counts.
@@ -32,3 +38,9 @@ The tests verify individual line counts, conditional attributes, ordinary and gr
 Marko resolves both short and qualified template names. Each physical file appears once in the report. [MageLens/TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) maps Twig source lines, references and fingerprints using the application's Twig environment. A Marko runtime adapter records executed Twig nodes. Latte uses a compiler pass for both inventory and counters. The report merges request records across fresh and cached renders and checks source hashes.
 
 The report image pins MageLens 1.11.1 by archive digest and Core 0.3.0 by npm lockfile. MarkoLens passes verified source text and line hits to MageLens’s `scopedFile`, `writeTree` and `directoryView`. Core supplies the overview, line states, metrics, templates, styles and browser script. When updating MageLens, check the imported modules under `compose/bin/` against the pinned release.
+
+## Copyright and license
+
+MarkoLens is distributed under the [Elastic License 2.0](LICENSE). Third-party dependencies retain their own licenses.
+
+Run `npm run check:copyright` after staging new files. The [MageLens checker](https://github.com/MageLens/MageLens/blob/v1.11.1/tests/check-copyright.cjs) verifies tracked files and their notices. JSON, lockfiles, Twig and Latte templates use adjacent `.license` files so the original template line numbers stay unchanged. Run `node --test tests/copyright.test.cjs` to test the checker.

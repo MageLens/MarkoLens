@@ -1,4 +1,5 @@
 {
     "name": "original/catalog",
+    "license": "Elastic-2.0",
     "extra": {"marko": {"module": true}}
 }

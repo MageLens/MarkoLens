@@ -1,3 +1,7 @@
+// Copyright (c)  MageLens
+// SPDX-License-Identifier: Elastic-2.0
+// License: see LICENSE in the repository root.
+
 const { readFileSync, writeFileSync } = require('node:fs');
 const core = require('@magelens/core/shared-coverage/v1');
 const { scopedFile } = require('./magelens/combined-report/data.cjs');

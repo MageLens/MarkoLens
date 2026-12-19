@@ -1,5 +1,6 @@
 {
     "name": "markolens/test-latte",
+    "license": "Elastic-2.0",
     "require": {
         "marko/view-latte": "0.18.0"
     }
