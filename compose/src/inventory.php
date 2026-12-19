@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 use MageLens\TwigCodeCoverage\TemplateParser;
 use Marko\View\TemplateResolverInterface;
+use Marko\View\Twig\ModuleLoader;
 use Marko\View\ViewInterface;
 use MarkoLens\Coverage;
 use MarkoLens\TwigIncludeCalls;
-use Twig\Environment;
-use Twig\TwigFilter;
+use Twig\{Environment, TwigFilter, TwigFunction, TwigTest};
 
 // A module can render a view in its boot callback, before the first inventory compile.
 $dir = 'storage/markolens';
@@ -30,9 +30,14 @@ $resolver = $app->container->get(TemplateResolverInterface::class);
 Coverage::takeLines();
 $twig = null;
 if ($engine instanceof Environment) {
-    // A named renderer can register filters that the default view doesn't know.
-    // Inventory only parses source. The HTTP renderer must supply the actual filter.
+    // Named renderers can register callables that the default view doesn't know.
+    // Inventory only parses source. The HTTP renderer must supply the implementations.
     $engine->registerUndefinedFilterCallback(static fn (string $name): TwigFilter => new TwigFilter($name));
+    $engine->registerUndefinedFunctionCallback(static fn (string $name): TwigFunction => new TwigFunction($name));
+    $engine->registerUndefinedTestCallback(static fn (string $name): TwigTest => new TwigTest($name));
+    // A loader earlier in a Twig chain can serve a different file for the same
+    // name. Fingerprint the Marko file whose path is stored in this inventory.
+    $moduleLoader = new ModuleLoader($resolver);
     $twig = new TemplateParser($engine);
     $includes = TwigIncludeCalls::register($engine);
 }
@@ -44,7 +49,7 @@ foreach (templateNames($resolver, $app->modules) as $name) {
     }
 
     if ($twig !== null) {
-        $source = $engine->getLoader()->getSourceContext($name);
+        $source = $moduleLoader->getSourceContext($name);
         $map = $twig->parse($source);
         $lines = $includes->linesFor($source);
         foreach ($map['units'] as $unit) {

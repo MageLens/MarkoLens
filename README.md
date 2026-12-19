@@ -26,12 +26,12 @@ The test builds a standalone copy of `compose/` before creating a temporary appl
 
 The controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name. Seven scenarios check how Marko shares engines and views.
 
-- `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial.
+- `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. A nested `ChainLoader` serves both Marko templates and an email that shadows `catalog::unused`. The original Marko template must stay uncovered.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
-- `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits. Only the named Twig engine defines the partial's `preview_label` filter.
-- `.factory.twig` and `.factory.latte` use a view factory that creates a private engine for each view. Only the Twig view's engine has the `short_day` filter required by the hours template.
+- `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits. Only the named Twig engine defines the partial's `preview_label` filter, `preview_message` function and `visible` test.
+- `.factory.twig` and `.factory.latte` use a view factory that creates a private engine for each view. Only the Twig view's engine has the `short_day` filter required by the hours template. An email factory resolves another Marko engine and replaces its loader with a filesystem loader.
 
-The second request also renders an email through a separate filesystem loader. Both requests must count toward coverage and the email must stay out of the report.
+The second request also renders an email. Both requests must count toward coverage and the email must stay out of the report.
 
 The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include` and unchanged sources. Chromium searches and sorts the offline directory tree, follows links and checks the hit counts on every source page against the JSON summary. Reusing the output directory with fewer templates must remove obsolete pages. A rejected export must preserve the previous report.
 

@@ -14,7 +14,7 @@ use ReflectionProperty;
 use Twig\Attribute\YieldReady;
 use Twig\Compiler;
 use Twig\Environment;
-use Twig\Node\{ForNode, IfNode, IncludeNode, Node, Nodes, PrintNode, SetNode};
+use Twig\Node\{ForNode, IfNode, IncludeNode, ModuleNode, Node, Nodes, PrintNode, SetNode};
 use Twig\Node\Expression\{AbstractExpression, ConstantExpression};
 use Twig\NodeVisitor\NodeVisitorInterface;
 use Twig\Parser;
@@ -58,8 +58,13 @@ final class TwigSourcePositions extends Parser
 
 final class TwigRuntime implements NodeVisitorInterface
 {
+    private bool $measure = false;
+
     public static function instrument(Environment $engine, string $cache): void
     {
+        if (!TwigCoverageLoader::handles($engine->getLoader())) {
+            return;
+        }
         $engine->setCache($cache);
         $engine->setLoader(new TwigCoverageLoader($engine->getLoader()));
         // The parser constructor and getNodeVisitors() both freeze extensions.
@@ -75,9 +80,13 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function enterNode(Node $node, Environment $env): Node
     {
-        // createTemplate() has no file path, even when the caller provides a name.
-        // Files included by an inline template get their own source context.
-        if ($node->getSourceContext()?->getPath() === '') {
+        // Check the current loader once per compilation. Inline templates have
+        // no file path and included files get their own module.
+        if ($node instanceof ModuleNode) {
+            $source = $node->getSourceContext();
+            $this->measure = $source->getPath() !== '' && TwigCoverageLoader::handles($env->getLoader(), $source);
+        }
+        if (!$this->measure) {
             return $node;
         }
         if ($node instanceof IfNode) {
@@ -108,7 +117,7 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function leaveNode(Node $node, Environment $env): Node
     {
-        if ($node->getSourceContext()?->getPath() === '') {
+        if (!$this->measure) {
             return $node;
         }
         if ($node->hasAttribute('markolens_include_line')) {

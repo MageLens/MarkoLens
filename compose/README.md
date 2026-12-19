@@ -23,9 +23,11 @@ Point your browser tests at the printed loopback URL. For a fixed port, set `MAR
 
 MarkoLens detects the installed Marko view module independently of `view.extension`, so a suffix such as `.html.twig` needs no extra setup. Docker installs the locked [TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) dependency in a separate build stage. Only its parser source enters the runtime image.
 
-MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report. Engines with other loaders, such as a filesystem loader for email, run without instrumentation.
+MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report.
 
-Inventory uses the application's view after boot. A named Twig engine may define filters that the main view lacks. Inventory parses those filter names without running them. Twig checks that the actual renderer provides each filter when it compiles the template, so a misspelled filter in an unused template can go undetected. Twig templates have separate cache keys for coverage, including templates loaded during boot. The runtime defers parser setup so controllers can register globals before the first render.
+MarkoLens checks the active loader again when compiling each template. Switching an engine to a filesystem loader for email leaves the email out of coverage. Twig can also use a nested `ChainLoader`. Only files that match Marko's resolution count, so a file that takes precedence over a Marko template in the chain leaves that template uncovered.
+
+Inventory reads Marko's own files and parses them with the application's view engine after boot. A named Twig engine may define filters, functions or `is` tests that the main view lacks. Inventory accepts these names without running them. The actual renderer validates them when compiling the template, so a typo in an unused template can go undetected. Twig templates have separate cache keys for coverage, including templates loaded during boot. The runtime defers parser setup so controllers can register globals before the first render.
 
 After the tests finish, export the results before stopping the container.
 
