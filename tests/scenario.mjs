@@ -35,6 +35,7 @@ try {
         const index = { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits };
         if (twig) {
             paths.push(view('hours'));
+            // The first include opens on line 9. Both include keywords are on line 10.
             index[10] = hits;
             // Count the original expressions, including folded captures, but never apply's generated print.
             assert.deepEqual(files[view('hours')].lines, {
