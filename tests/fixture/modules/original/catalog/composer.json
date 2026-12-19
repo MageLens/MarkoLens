@@ -1,0 +1,4 @@
+{
+    "name": "original/catalog",
+    "extra": {"marko": {"module": true}}
+}

@@ -23,9 +23,18 @@ cp -R compose "$work/"
 ' "$work/compose"
 "${compose[@]}" build
 
-for engine in twig latte; do
+for extension in twig latte html.twig html.latte; do
+    engine=${extension##*.}
     mkdir -p "$MARKO_APP/storage"
-    cp -R tests/fixture/. "$MARKO_APP/"
+    cp -R tests/fixture "$work/fixture"
+    if [[ $extension != "$engine" ]]; then
+        mkdir "$work/fixture/config"
+        printf "<?php return ['extension' => '.%s'];\n" "$extension" > "$work/fixture/config/view.php"
+        for file in "$work/fixture"/{app/catalog,modules/original/catalog}/resources/views/*."$engine"; do
+            mv "$file" "${file%.*}.$extension"
+        done
+    fi
+    cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"
     composer install --working-dir="$MARKO_APP" --no-interaction --no-plugins --no-scripts --no-progress
     if ! "${compose[@]}" up -d --force-recreate --wait --wait-timeout 60; then
@@ -41,18 +50,19 @@ for engine in twig latte; do
     grep -F 'No HTTP requests recorded' "$work/log"
 
     url="http://$("${compose[@]}" port web 8080)"
-    if ! node tests/scenario.mjs "$engine" "$url" "$work/report" "$report"; then
+    if ! node tests/scenario.mjs "$extension" "$url" "$work/report" "$report"; then
         "${compose[@]}" logs
         exit 1
     fi
-    diff -ru tests/fixture/app "$MARKO_APP/app"
+    diff -ru "$work/fixture/app" "$MARKO_APP/app"
+    diff -ru "$work/fixture/modules" "$MARKO_APP/modules"
 
-    echo 'Changed' >> "$MARKO_APP/app/catalog/resources/views/index.$engine"
+    echo 'Changed' >> "$MARKO_APP/app/catalog/resources/views/index.$extension"
     if "$report" "$work/invalid" >"$work/log" 2>&1; then
         echo 'Accepted hits against a changed template' >&2
         exit 1
     fi
     grep -F 'Template changed during coverage' "$work/log"
     "${compose[@]}" down --volumes
-    rm -rf "$MARKO_APP" "$work/report"
+    rm -rf "$MARKO_APP" "$work/report" "$work/fixture"
 done
