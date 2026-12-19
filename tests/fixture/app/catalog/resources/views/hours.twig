@@ -8,7 +8,7 @@
 {% endapply %}</h2>
 {%
     for day in days %}
-{% set prefix %}Open{% endset %}<time>{{ prefix }} {% apply lower %}{{ day }}{% endapply %}</time>
+{% set prefix %}Open{% endset %}<time>{{ prefix }} {% apply lower %}{{ day|short_day }}{% endapply %}</time>
 {% endfor %}
 {% else %}
 {% set heading %}{{ 'Closed' }}{% endset %}
