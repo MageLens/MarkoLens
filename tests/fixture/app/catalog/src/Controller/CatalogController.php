@@ -18,14 +18,16 @@ final class CatalogController
     #[Get('/')]
     public function index(): Response
     {
+        $preview = $this->container->has('catalog.preview') ? 'catalog.preview' : null;
         // Only a shared environment should expose the controller's global to the main view.
         if ($this->container->has(Environment::class)) {
-            $twig = $this->container->get(Environment::class);
+            $twig = $this->container->get($preview ?? Environment::class);
             $twig->addGlobal('catalogMessage', 'Open today');
-            $partial = $twig->render('catalog::partial');
+            // Both named and anonymous inline templates include a real file.
+            $partial = $twig->createTemplate("{{ include('catalog::partial') }}", $preview)->render();
         } else {
-            $latte = $this->container->get(Engine::class);
-            if ($latte === $this->container->get(Engine::class)) {
+            $latte = $this->container->get($preview ?? Engine::class);
+            if ($latte === $this->container->get($preview ?? Engine::class)) {
                 throw new \LogicException('Expected separate Latte engines');
             }
             $partial = $latte->renderToString('catalog::partial', ['label' => 'Open today']);
