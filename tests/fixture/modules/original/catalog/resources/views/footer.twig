@@ -2,7 +2,8 @@
 <input value="{{ notice }}">
 {% elseif not price %}
 <input value="{{ title }}">
-{% elseif available %}
+{% elseif
+    available %}
 <input value="{{ price }}">
 {% elseif missing %}
 <input value="{{ missing }}">

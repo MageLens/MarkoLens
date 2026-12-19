@@ -30,7 +30,7 @@ try {
         assert.deepEqual(files[view('footer')].lines, { 1: hits, 2: hits, 3: 2 * hits });
         assert.deepEqual(files[view('unused')].lines, { 6: 0 });
         // The first elseif is false, the second is true, the third must never run.
-        assert.deepEqual(files[original].lines, { 1: hits, 2: 0, 3: hits, 4: 0, 5: hits, 6: hits, 7: 0, 8: 0 });
+        assert.deepEqual(files[original].lines, { 1: hits, 2: 0, 3: hits, 4: 0, 5: hits, 7: hits, 8: 0, 9: 0 });
         assert.deepEqual(totals, { covered: 12, total: 18 });
     }
 
