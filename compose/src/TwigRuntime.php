@@ -61,9 +61,6 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public static function instrument(Environment $engine, string $cache): void
     {
-        if (!TwigLoaderHooks::track($engine)) {
-            return;
-        }
         $engine->setCache($cache);
         // The parser constructor and getNodeVisitors() both freeze extensions.
         // Keep Twig open for controller globals until it actually needs to parse.

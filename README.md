@@ -36,7 +36,7 @@ Each Latte scenario renders the same partial twice on one engine, once through M
 
 The second request also renders an email. Every request must count toward coverage and the email must stay out of the report.
 
-The `.restored.twig` scenario adds four requests. They restore the saved loader inside a new theme-first `ChainLoader`, enable debug mode, disable strict variables, or combine the theme with debug mode. Each request must preserve the baseline HTML and all three footer lines. A template served by the theme must leave the corresponding Marko file uncovered.
+The `.restored.twig` scenario also exercises a new theme-first `ChainLoader`, debug mode and changes to strict variables. Three requests finish boot with a filesystem-only chain, call `removeCache('catalog::footer')` before warming the footer, or combine both changes with the theme. All nine requests must preserve the baseline HTML and cover 27 of 36 lines, including all three footer lines. A template served by the theme must leave the corresponding Marko file uncovered.
 
 The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include` and unchanged sources. Chromium searches and sorts the offline directory tree, follows links and checks the hit counts on every source page against the JSON summary. Reusing the output directory with fewer templates must remove obsolete pages. A rejected export must preserve the previous report.
 
