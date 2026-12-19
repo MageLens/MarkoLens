@@ -29,6 +29,8 @@ cp -R compose "$work/"
     assert.equal(config.services.report.network_mode, "none");
 ' "$work/compose"
 "${compose[@]}" build web report
+mkdir "$work/report"
+echo 'Keep this file' > "$work/report/notes.txt"
 
 for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte; do
     engine=${extension##*.}
@@ -81,6 +83,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
         "${compose[@]}" logs
         exit 1
     fi
+    grep -Fxq 'Keep this file' "$work/report/notes.txt"
     diff -ru "$work/fixture/app" "$MARKO_APP/app"
     diff -ru "$work/fixture/modules" "$MARKO_APP/modules"
 

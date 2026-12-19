@@ -28,10 +28,12 @@ The controller resolves an engine to render a partial. In Twig, a named or anony
 
 - `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
-- `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits.
+- `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits. Only the named Twig engine defines the partial's `preview_label` filter.
 - `.factory.twig` and `.factory.latte` use a view factory that creates a private engine for each view. Only the Twig view's engine has the `short_day` filter required by the hours template.
 
-The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include`, unchanged sources and rejection of stale results. Chromium searches and sorts the offline directory tree, follows links and checks the hit counts on every source page against the JSON summary.
+The second request also renders an email through a separate filesystem loader. Both requests must count toward coverage and the email must stay out of the report.
+
+The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include` and unchanged sources. Chromium searches and sorts the offline directory tree, follows links and checks the hit counts on every source page against the JSON summary. Reusing the output directory with fewer templates must remove obsolete pages. A rejected export must preserve the previous report.
 
 ## How it works
 

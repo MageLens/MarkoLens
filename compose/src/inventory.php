@@ -13,6 +13,7 @@ use Marko\View\ViewInterface;
 use MarkoLens\Coverage;
 use MarkoLens\TwigIncludeCalls;
 use Twig\Environment;
+use Twig\TwigFilter;
 
 // A module can render a view in its boot callback, before the first inventory compile.
 $dir = 'storage/markolens';
@@ -27,8 +28,14 @@ $resolver = $app->container->get(TemplateResolverInterface::class);
 
 // Discard lines collected while application boot callbacks warmed the cache.
 Coverage::takeLines();
-$twig = $engine instanceof Environment ? new TemplateParser($engine) : null;
-$includes = $twig ? TwigIncludeCalls::register($engine) : null;
+$twig = null;
+if ($engine instanceof Environment) {
+    // A named renderer can register filters that the default view doesn't know.
+    // Inventory only parses source. The HTTP renderer must supply the actual filter.
+    $engine->registerUndefinedFilterCallback(static fn (string $name): TwigFilter => new TwigFilter($name));
+    $twig = new TemplateParser($engine);
+    $includes = TwigIncludeCalls::register($engine);
+}
 $files = [];
 foreach (templateNames($resolver, $app->modules) as $name) {
     $path = Coverage::path($resolver, $name);

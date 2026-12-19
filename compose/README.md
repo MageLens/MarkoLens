@@ -23,9 +23,9 @@ Point your browser tests at the printed loopback URL. For a fixed port, set `MAR
 
 MarkoLens detects the installed Marko view module independently of `view.extension`, so a suffix such as `.html.twig` needs no extra setup. Docker installs the locked [TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) dependency in a separate build stage. Only its parser source enters the runtime image.
 
-MarkoLens leaves engine lifetimes under Marko's control. It recognizes Twig and Latte engines by type, including services registered under custom names. It also checks the engines held by standard Marko views, including views created by application factories. Separate engines keep their own state and contribute hits to the same report.
+MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report. Engines with other loaders, such as a filesystem loader for email, run without instrumentation.
 
-Inventory resolves the application's view after boot and uses its engine so that filters registered by the view factory are available. Twig templates have separate cache keys for coverage, including templates loaded during boot. The runtime defers parser setup so controllers can register globals before the first render.
+Inventory uses the application's view after boot. A named Twig engine may define filters that the main view lacks. Inventory parses those filter names without running them. Twig checks that the actual renderer provides each filter when it compiles the template, so a misspelled filter in an unused template can go undetected. Twig templates have separate cache keys for coverage, including templates loaded during boot. The runtime defers parser setup so controllers can register globals before the first render.
 
 After the tests finish, export the results before stopping the container.
 
@@ -37,6 +37,8 @@ docker compose down
 The export command runs [MageLens](https://github.com/MageLens/MageLens/tree/v1.11.1/compose/bin/combined-report) and [Core](https://github.com/MageLens/Core/tree/v0.3.0/shared-coverage) in a temporary Node container with no network access. The PHP server sends the verified sources and hit counts to the renderer. The renderer only mounts a temporary output directory. You need no local Node installation to export a report.
 
 Open `coverage/index.html` or read `coverage/coverage-summary.json`. Keep the `combined/` directory alongside `index.html`. It holds the stylesheet, offline directory browser and source pages. To select a different output directory, run `./bin/report path/to/output`. The HTML includes template source. Keep it private if your source is private.
+
+Each successful export replaces `index.html`, `coverage-summary.json` and the entire `combined/` directory. Keep your own files outside `combined/`. If validation or rendering fails, the previous report stays in place.
 
 ## Reading the report
 

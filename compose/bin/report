@@ -7,12 +7,49 @@ set -euo pipefail
 
 output=${1:-coverage}
 compose=(docker compose -f "$(dirname "$0")/../compose.yaml")
-stage=$(mktemp -d)
+mkdir -p -- "$output"
+output=$(cd -- "$output" && pwd -P)
+stage=$(mktemp -d "$output/.markolens.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 "${compose[@]}" exec -T web php /opt/markolens/report.php > "$stage/input.json"
 mkdir "$stage/report"
 "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
     --volume "$stage/report:/output" report < "$stage/input.json"
-mkdir -p "$output"
-cp -R "$stage/report/." "$output/"
+
+# Keep unrelated files at the destination. Replace the whole generated tree
+# so pages for deleted templates disappear, but only after rendering succeeds.
+if [[ ! -f "$stage/report/index.html" || ! -f "$stage/report/coverage-summary.json" ||
+      ! -f "$stage/report/combined/tree.js" ]]; then
+    echo "The renderer produced an incomplete report" >&2
+    exit 1
+fi
+if [[ -d "$output/index.html" || -d "$output/coverage-summary.json" ||
+      ( -e "$output/combined" && ! -f "$output/combined/tree.js" ) ]]; then
+    echo "Report paths conflict with existing files in $output" >&2
+    exit 1
+fi
+
+entries=(combined coverage-summary.json index.html)
+restore_report() {
+    local name
+    for name in "${entries[@]}"; do
+        if [[ ! -e "$stage/report/$name" && -e "$output/$name" ]]; then
+            mv "$output/$name" "$stage/report/"
+        fi
+        if [[ -e "$stage/previous/$name" || -L "$stage/previous/$name" ]]; then
+            mv "$stage/previous/$name" "$output/"
+        fi
+    done
+    rm -rf "$stage"
+}
+
+mkdir "$stage/previous"
+trap restore_report EXIT
+for name in "${entries[@]}"; do
+    if [[ -e "$output/$name" || -L "$output/$name" ]]; then
+        mv "$output/$name" "$stage/previous/"
+    fi
+    mv "$stage/report/$name" "$output/"
+done
+trap 'rm -rf "$stage"' EXIT
 printf 'MarkoLens report written to %s/index.html\n' "$output"
