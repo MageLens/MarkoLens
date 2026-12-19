@@ -13,7 +13,8 @@ $dir = 'storage/markolens';
 if (!is_dir($dir)) {
     mkdir($dir, 0700, true);
 }
-[$app, $engine] = require __DIR__ . '/bootstrap.php';
+[$app, $inventoryEngine] = require __DIR__ . '/bootstrap.php';
+$engine = $inventoryEngine();
 $resolver = $app->container->get(TemplateResolverInterface::class);
 
 // Discard lines collected while application boot callbacks warmed the cache.
@@ -36,8 +37,9 @@ foreach (templateNames($resolver, $app->modules) as $name) {
                 $lines[$unit['line']] = 0;
             }
         }
+        // TwigIncludeCalls already records resolved function calls, excluding macro declarations.
         foreach ($map['references'] as $reference) {
-            if (in_array($reference['kind'], ['include', 'embed'], true)) {
+            if ($reference['form'] === 'tag' && in_array($reference['kind'], ['include', 'embed'], true)) {
                 $lines[$reference['line']] = 0;
             }
         }

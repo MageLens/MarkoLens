@@ -16,7 +16,7 @@ Point your browser tests at the printed loopback URL. For a fixed port, set `MAR
 
 MarkoLens detects the installed Marko view module independently of `view.extension`, so a suffix such as `.html.twig` needs no extra setup. Docker installs the locked [TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) dependency in a separate build stage. Only its parser source enters the runtime image.
 
-After module boot, MarkoLens uses the engine held by an existing shared Twig or Latte view. Otherwise it resolves the engine from the application container. Twig templates have separate cache keys for coverage, including templates loaded during boot. The runtime defers parser setup so controllers can register globals before the first render.
+MarkoLens leaves engine lifetimes under Marko's control. After module boot it instruments engines retained by the application, including the engine inside a shared view. It also instruments each engine the container creates during a request. Separate engines keep their own state and contribute hits to the same report. Twig templates have separate cache keys for coverage, including templates loaded during boot. The runtime defers parser setup so controllers can register globals before the first render.
 
 After the tests finish, export the results before stopping the container.
 
@@ -32,7 +32,7 @@ Open `coverage/index.html` or read `coverage/coverage-summary.json`. To select a
 - Green lines executed at least once. Red lines had zero hits. Blank counts indicate unmeasured lines, including static markup.
 - The collector measures output expressions, dynamic attributes, `if` and `elseif` evaluations, loops and template includes. A false condition counts when evaluated. A condition skipped because an earlier branch matched gets no hit. Counts add up across all probes on a line and all requests since startup. Totals count distinct source lines.
 - Twig counts a multiline tag on its opening `{%` line and an output expression on its opening `{{` line. This includes constant expressions inside a `set` capture. An `apply` block counts the expressions in its body once per execution. Its generated output adds no extra hit.
-- Twig calls such as `include('catalog::footer')` and `(include)('catalog::footer')` count on the function name's line, even inside a `set` assignment. Calls skipped by a conditional expression get no hit.
+- Twig calls such as `include('catalog::footer')` and `(include)('catalog::footer')` count on the function name's line, even inside a `set` assignment. Calls skipped by a conditional expression get no hit. A macro declaration named `include` adds no executable line.
 - A short name such as `catalog::footer` and a qualified name such as `original/catalog::footer` can select different files. The report separates their hits when paths differ and combines aliases of the same file.
 - The report includes active templates that no request rendered. It rejects a run with no requests or a changed inventoried source. Recreate the container for a fresh run.
 - Coverage is server-side. It does not measure browser JavaScript, ordinary PHP, individual condition outcomes or every engine-specific tag.
