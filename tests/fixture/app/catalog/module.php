@@ -60,7 +60,9 @@ return [
             $container->bind(Environment::class, $twigFactory);
             if ($config->has('catalog.shared_engine') && $config->getBool('catalog.shared_engine')) {
                 $twig = $container->get(Environment::class);
-                $twig->setLoader(new ChainLoader([new FilesystemLoader($mail), new ChainLoader([$twig->getLoader()])]));
+                $chain = new ChainLoader([new FilesystemLoader($mail), new ChainLoader([$twig->getLoader()])]);
+                $twig->setLoader($chain);
+                $container->instance('catalog.loaders', $chain);
                 $container->instance(Environment::class, $twig);
                 $container->instance('catalog.email', $twig);
             }

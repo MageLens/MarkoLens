@@ -10,11 +10,15 @@ declare(strict_types=1);
 namespace App\Catalog\Controller;
 
 use Latte\Engine;
+use Latte\Loaders\FileLoader;
 use Marko\Core\Container\ContainerInterface;
 use Marko\Routing\Attributes\Get;
 use Marko\Routing\Http\Response;
+use Marko\View\TemplateResolverInterface;
 use Marko\View\ViewInterface;
 use Twig\Environment;
+use Twig\Loader\ArrayLoader;
+use Twig\Loader\ChainLoader;
 
 final class CatalogController
 {
@@ -30,13 +34,33 @@ final class CatalogController
             $twig->addGlobal('catalogMessage', $preview ? ' open today ' : 'Open today');
             // Both named and anonymous inline templates include a real file.
             $inline = "{% if catalogMessage %}{{ include('catalog::partial') }}{% endif %}";
+            if ($this->container->has('catalog.loaders')) {
+                $chain = $twig->getLoader();
+                if (!$chain instanceof ChainLoader || $chain !== $this->container->get('catalog.loaders')
+                    || !$chain->getLoaders()[1] instanceof ChainLoader) {
+                    throw new \LogicException('Expected the original Twig chain');
+                }
+                $chain->addLoader(new ArrayLoader(['preview.twig' => $inline]));
+                $inline = "{{ include('preview.twig') }}";
+            }
             $partial = $twig->createTemplate($inline, $preview)->render();
         } else {
             $latte = $this->container->get($preview ?? Engine::class);
             if ($latte === $this->container->get($preview ?? Engine::class)) {
                 throw new \LogicException('Expected separate Latte engines');
             }
-            $partial = $latte->renderToString('catalog::partial', ['label' => 'Open today']);
+            // The same engine renders the same file twice. Only the module render counts.
+            $file = $this->container->get(TemplateResolverInterface::class)->resolve('catalog::partial');
+            $loaders = [$file => new FileLoader(), 'catalog::partial' => $latte->getLoader()];
+            foreach ($preview ? array_reverse($loaders) : $loaders as $name => $loader) {
+                $latte->setLoader($loader);
+                $rendered[$name] = $latte->renderToString($name, ['label' => 'Open today']);
+            }
+            $latte->setLoader($loaders['catalog::partial']);
+            $partial = $rendered['catalog::partial'];
+            if ($partial !== $rendered[$file]) {
+                throw new \LogicException('Unexpected filesystem render');
+            }
         }
 
         if (isset($_GET['email'])) {
