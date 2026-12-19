@@ -52,6 +52,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
             mkdir "$work/fixture/theme"
             echo 'Theme {{ notice }}' > "$work/fixture/theme/catalog::unused"
             queries+=('?theme=1' '?debug=1' '?loose=1' '?theme=1&debug=1')
+            queries+=('?late=1' '?invalidate=1' '?late=1&invalidate=1&theme=1')
         fi
     fi
     if [[ $extension != "$engine" ]]; then

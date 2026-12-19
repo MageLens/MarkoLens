@@ -78,7 +78,14 @@ return [
             $merger = $container->get(ViewDataMerger::class);
             $view = $engine instanceof Environment ? new TwigView($engine, $merger) : new LatteView($engine, $merger);
             $container->instance(ViewInterface::class, $view);
+            if ($engine instanceof Environment && isset($_GET['invalidate'])) {
+                $engine->removeCache('catalog::footer');
+            }
             $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
+            if ($engine instanceof Environment && isset($_GET['late'])) {
+                // Only the controller will put the saved Marko loader back.
+                $engine->setLoader(new ChainLoader([new FilesystemLoader($mail)]));
+            }
         }
 
         if ($config->has('catalog.shared_view') && $config->getBool('catalog.shared_view')) {
