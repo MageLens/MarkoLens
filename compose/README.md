@@ -25,7 +25,7 @@ MarkoLens detects the installed Marko view module independently of `view.extensi
 
 MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report.
 
-MarkoLens gives Marko templates separate cache identifiers in both drivers. If an engine renders the same file through Marko and a filesystem loader, only the Marko render counts. Rendering an email through a filesystem loader leaves it out of coverage.
+You can save a Marko loader during boot, switch to a filesystem loader and restore the original loader on the same engine. Only Marko renders count, even when both loaders refer to the same file. Twig separates the compiled classes by loader. Latte checks the active loader when the template runs, since a restored loader can reuse a class compiled during a filesystem preview.
 
 Twig keeps the application's original `ChainLoader` objects. MarkoLens wraps the Marko loaders inside each chain, leaving the other loaders and their order intact. Controllers can still inspect the chain and add loaders after boot. A template served by an earlier loader leaves the corresponding Marko file uncovered.
 
@@ -59,6 +59,8 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 ## Runtime boundaries
 
 The server uses Marko's standard application boot and request handling with an instrumented view engine. Custom front-controller code in `public/index.php` is bypassed. MarkoLens extends Twig's default parser to preserve source positions during compilation. Applications that replace the parser with `Environment::setParser()` are outside the tested configuration.
+
+The Twig adapter uses the private parser visitor list and the options hash that Twig includes in compiled class names. When upgrading Twig, run the restored-loader scenarios to check that boot and preview renders still leave the page counts unchanged.
 
 The project is mounted read-only. Compiled views, hit records and other `storage/` contents live in temporary memory and disappear when the container stops. Applications that need existing files in `storage/` or extra services require additional configuration.
 

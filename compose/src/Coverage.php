@@ -20,11 +20,9 @@ final class Coverage
     /** @var array<string, array<int, int>> Execution counts by Marko template name. */
     private static array $hits = [];
 
-    public static function probe(int $line, string $nameExpression): string
+    public static function addLine(int $line): void
     {
         self::$lines[$line] = 0;
-
-        return "\\MarkoLens\\Coverage::hit($nameExpression, $line);\n";
     }
 
     public static function takeLines(): array

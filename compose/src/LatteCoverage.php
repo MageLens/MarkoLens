@@ -12,10 +12,10 @@ namespace MarkoLens;
 use Latte\Compiler\{Node, NodeTraverser};
 use Latte\Compiler\Nodes\{AuxiliaryNode, FragmentNode, PrintNode, TemplateNode};
 use Latte\Compiler\Nodes\Html\ExpressionAttributeNode;
-use Latte\Engine;
 use Latte\Essential\Nodes\{ForNode, ForeachNode, IfNode, IncludeFileNode};
 use Latte\Extension;
 use Latte\Loader;
+use Latte\Runtime\Template;
 use Marko\View\Latte\ModuleLoader;
 
 // Latte chooses the compiled PHP class before running compiler passes. The
@@ -42,19 +42,18 @@ final readonly class LatteCoverageLoader implements Loader
 
 final class LatteCoverage extends Extension
 {
-    private bool $measure = false;
-
-    public function beforeCompile(Engine $engine): void
+    // A loader saved at boot can share a compiled class with FileLoader.
+    // The active loader at execution determines whether this render counts.
+    public static function hit(Template $template, int $line): void
     {
-        // A factory can repurpose a resolved Marko engine with setLoader().
-        $this->measure = $engine->getLoader() instanceof LatteCoverageLoader;
+        $loader = $template->getEngine()->getLoader();
+        if ($loader instanceof LatteCoverageLoader || $loader instanceof ModuleLoader) {
+            Coverage::hit($template->getName(), $line);
+        }
     }
 
     public function getPasses(): array
     {
-        if (!$this->measure) {
-            return [];
-        }
         return ['markolens' => static function (TemplateNode $template): void {
             (new NodeTraverser())->traverse($template, leave: static function (Node $node): Node {
                 if ($node instanceof PrintNode || $node instanceof ExpressionAttributeNode
@@ -63,7 +62,10 @@ final class LatteCoverage extends Extension
                     $line = $node instanceof ExpressionAttributeNode
                         ? ($node->value->position ?? $node->position)->line
                         : $node->position->line;
-                    $probe = new AuxiliaryNode(static fn () => Coverage::probe($line, '$this->getName()'));
+                    $probe = new AuxiliaryNode(static function () use ($line): string {
+                        Coverage::addLine($line);
+                        return "\\MarkoLens\\LatteCoverage::hit(\$this, $line);\n";
+                    });
                     return new FragmentNode([$probe, $node]);
                 }
 
