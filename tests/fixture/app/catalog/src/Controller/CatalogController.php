@@ -21,6 +21,7 @@ final class CatalogController
             'price' => '€5',
             'notice' => 'Sold out',
             'shop' => 'Market',
+            'days' => ['Saturday', 'Sunday'],
         ]);
     }
 }
