@@ -9,11 +9,14 @@ declare(strict_types=1);
 
 use Latte\Engine;
 use Latte\Loaders\FileLoader;
-use Marko\Config\ConfigRepositoryInterface;
+use Marko\Config\{ConfigRepository, ConfigRepositoryInterface};
 use Marko\Core\Container\ContainerInterface;
+use Marko\Core\Module\{ModuleRepository, ModuleRepositoryInterface};
+use Marko\View\{ModuleTemplateResolver, ViewConfig};
 use Marko\View\Latte\LatteEngineFactory;
 use Marko\View\Latte\LatteView;
 use Marko\View\Twig\TwigEngineFactory;
+use Marko\View\Twig\ModuleLoader;
 use Marko\View\Twig\TwigView;
 use Marko\View\ViewDataMerger;
 use Marko\View\ViewInterface;
@@ -68,6 +71,23 @@ return [
             }
         }
 
+        if ($config->has('catalog.alternate')) {
+            $variant = $config->getString('catalog.alternate');
+            $modules = $container->get(ModuleRepositoryInterface::class);
+            if ($variant === 'repository.twig') {
+                $modules = new ModuleRepository(array_filter($modules->all(), static fn ($m) => $m->name === 'original/catalog'));
+                $views = new ViewConfig($config);
+            } else {
+                $views = new ViewConfig(new ConfigRepository(['view' => ['extension' => '.email.twig']]));
+            }
+            $alternate = $twigFactory($container);
+            $alternate->setLoader(new ModuleLoader(new ModuleTemplateResolver($modules, $views)));
+            $container->instance('catalog.alternate', $alternate);
+            if ($variant === 'email-same.twig') {
+                $container->instance('catalog.message', $alternate->load('catalog::unused'));
+            }
+        }
+
         if ($config->has('catalog.restore_loader') && $config->getBool('catalog.restore_loader')) {
             // Save the original loader before the engine or view reaches the container.
             $engine = $container->has(Environment::class)
@@ -84,7 +104,11 @@ return [
             if ($config->has('catalog.retain_footer') && $config->getBool('catalog.retain_footer')) {
                 $container->instance('catalog.footer', $engine->load('catalog::footer'));
             }
-            $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
+            // Leave both identity cases cold until the HTTP server boots.
+            if (!$config->has('catalog.identity')
+                || (PHP_SAPI !== 'cli' && $config->getString('catalog.identity') === 'marko-first.twig')) {
+                $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
+            }
             if ($engine instanceof Environment && isset($_GET['late'])) {
                 // Only the controller will put the saved Marko loader back.
                 $engine->setLoader(new ChainLoader([new FilesystemLoader($mail)]));

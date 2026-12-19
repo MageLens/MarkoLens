@@ -9,10 +9,15 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
-const [extension, url, output, report, baseline, ...queries] = process.argv.slice(2);
+const [scenario, extension, url, output, report, baseline, ...queries] = process.argv.slice(2);
 const plainHtml = readFileSync(baseline, 'utf8');
 const twig = extension.endsWith('twig');
-const expected = twig ? { covered: 27, total: 36 } : { covered: 14, total: 20 };
+const email = scenario.startsWith('email-');
+const repository = scenario === 'repository.twig';
+const identity = scenario.endsWith('-first.twig');
+const expected = twig
+    ? { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) }
+    : { covered: 14, total: 20 };
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
 const browser = await chromium.launch();
@@ -20,8 +25,10 @@ const browser = await chromium.launch();
 try {
     const page = await browser.newPage();
     let footerRenders = 0;
+    let alternateRenders = 0;
     for (const [offset, query] of queries.entries()) {
         const hits = offset + 1;
+        if (!new URLSearchParams(query).has('ordinary')) alternateRenders++;
         // The two controller renders use an empty days list. Only the page runs the loop body.
         footerRenders += new URLSearchParams(query).has('switch') ? 3 : 1;
         const response = await page.goto(url + query);
@@ -36,18 +43,30 @@ try {
         assert.equal(await page.locator('input').inputValue(), '€5');
         assert.equal(await page.locator('output').textContent(), 'Open today');
         if (twig) {
-            assert.equal(await page.locator('aside').textContent(), extension === 'twig' ? 'Open today' : 'Welcome');
+            assert.equal(await page.locator('aside').textContent(), scenario === 'twig' ? 'Open today' : 'Welcome');
             assert.equal(await page.locator('small').textContent(), 'Market');
             assert.equal((await page.locator('h2').textContent()).trim(), 'MARKET HOURS');
             assert.deepEqual(await page.locator('time').allTextContents(), ['Open sat', 'Open sun']);
+            if (identity) {
+                const name = scenario === 'marko-first.twig' ? 'catalog::footer' : 'footer.twig';
+                assert.equal(await page.locator('footer').getAttribute('data-source'), name);
+                assert.equal(await page.locator('#preview').textContent(),
+                    `${name}|<footer data-source="${name}">Preview</footer>|${name}`);
+            }
         }
 
         execFileSync(report, [output], { stdio: 'inherit' });
         const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
         const paths = [view('footer'), view('index'), view('partial'), view('unused'), original];
+        if (email) {
+            paths.push(view('unused.email'));
+            const line = scenario === 'email-lines.twig' ? 1 : 6;
+            assert.deepEqual(files[view('unused.email')].lines, { [line]: alternateRenders });
+        }
         assert.deepEqual(files[view('partial')].lines, { 1: hits });
         const index = { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits };
         index[twig ? 18 : 10] = hits;
+        if (identity) index[19] = hits;
         if (twig) {
             paths.push(view('hours'), view('details'));
             // The include() on line 8 executes, but the ternary skips the call on line 13.
@@ -69,10 +88,13 @@ try {
         }
         assert.deepEqual(Object.keys(files).sort(), paths.sort());
         assert.deepEqual(files[view('index')].lines, index);
-        assert.deepEqual(files[view('footer')].lines, { 1: footerRenders, 2: footerRenders, 3: 2 * hits });
+        assert.deepEqual(files[view('footer')].lines, {
+            1: identity ? 2 * hits : footerRenders, 2: footerRenders, 3: 2 * hits,
+        });
         assert.deepEqual(files[view('unused')].lines, { 6: 0 });
         // The first elseif is false, the second is true, the third must never run.
-        assert.deepEqual(files[original].lines, { 1: hits, 2: 0, 3: hits, 4: 0, 5: hits, 7: hits, 8: 0, 9: 0 });
+        const extra = repository ? alternateRenders : 0;
+        assert.deepEqual(files[original].lines, { 1: hits + extra, 2: extra, 3: hits, 4: 0, 5: hits, 7: hits, 8: 0, 9: 0 });
         assert.deepEqual(totals, expected);
     }
 
@@ -113,8 +135,8 @@ try {
         missedNotices += await page.locator('tr.line.uncovered').filter({ hasText: 'notice' }).count();
         assert.equal(await page.locator('td.code input').count(), 0, 'Source HTML must be escaped');
     }
-    assert.equal(missedNotices, 3);
-    console.log(`.${extension} passed with fresh and cached templates`);
+    assert.equal(missedNotices, repository ? 2 : 3);
+    console.log(`.${scenario} passed with fresh and cached templates`);
 } finally {
     await browser.close();
 }

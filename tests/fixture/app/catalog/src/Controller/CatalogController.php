@@ -11,6 +11,7 @@ namespace App\Catalog\Controller;
 
 use Latte\Engine;
 use Latte\Loaders\FileLoader;
+use Marko\Config\ConfigRepositoryInterface;
 use Marko\Core\Container\ContainerInterface;
 use Marko\Routing\Attributes\Get;
 use Marko\Routing\Http\Response;
@@ -28,6 +29,18 @@ final class CatalogController
     #[Get('/')]
     public function index(): Response
     {
+        $config = $this->container->get(ConfigRepositoryInterface::class);
+        if ($this->container->has('catalog.alternate') && !isset($_GET['ordinary'])) {
+            $alternate = $this->container->get('catalog.alternate');
+            $repository = $config->getString('catalog.alternate') === 'repository.twig';
+            $template = $this->container->has('catalog.message')
+                ? $this->container->get('catalog.message')
+                : ($repository ? 'catalog::footer' : 'catalog::unused');
+            $message = $alternate->render($template, ['available' => false, 'notice' => 'Today']);
+            if (trim($message) !== ($repository ? '<input value="Today">' : 'Email Today')) {
+                throw new \LogicException('The alternate resolver rendered the wrong file');
+            }
+        }
         $preview = $this->container->has('catalog.preview') ? 'catalog.preview' : null;
         // Only a shared environment should expose the controller's global to the main view.
         if ($this->container->has(Environment::class)) {
@@ -65,6 +78,7 @@ final class CatalogController
         }
 
         $shop = 'Market';
+        $identity = null;
         if ($this->container->has('catalog.original')) {
             // Preview the warmed footer through the filesystem, then restore
             // the loader captured at boot before rendering the whole page.
@@ -84,7 +98,13 @@ final class CatalogController
                 }
                 // With a separate root Twig uses the same absolute key as Marko.
                 $page->setLoader(new FilesystemLoader(dirname($footer), dirname(__DIR__, 4) . '/public'));
-                $html = $page->render(basename($footer), $data);
+                if ($config->has('catalog.identity')) {
+                    $wrapper = $page->load(basename($footer));
+                    $html = $wrapper->render($data);
+                    $identity = $wrapper->getTemplateName() . '|' . trim($html);
+                } else {
+                    $html = $page->render(basename($footer), $data);
+                }
             } else {
                 $page->setLoader(new FileLoader());
                 $html = $page->renderToString($footer, $data);
@@ -98,7 +118,9 @@ final class CatalogController
             } else {
                 $page->setLoader($original);
             }
-            if (trim($html) !== '<footer>Preview</footer>') {
+            if ($identity !== null) {
+                $identity .= '|' . $page->load('catalog::footer')->getTemplateName();
+            } elseif (trim($html) !== '<footer>Preview</footer>') {
                 throw new \LogicException('Unexpected footer preview');
             }
             if ($page instanceof Environment && isset($_GET['switch'])) {
@@ -131,6 +153,7 @@ final class CatalogController
             'shop' => $shop,
             'days' => ['Saturday', 'Sunday'],
             'partial' => trim($partial),
+            'identity' => $identity,
             'footer' => $this->container->has('catalog.footer') ? $this->container->get('catalog.footer') : null,
         ]);
     }

@@ -32,13 +32,30 @@ cp -R compose "$work/"
 mkdir "$work/report"
 echo 'Keep this file' > "$work/report/notes.txt"
 
-for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte retained.twig; do
+for scenario in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte retained.twig \
+    email-lines.twig email-same.twig repository.twig marko-first.twig filesystem-first.twig; do
+    extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
     mkdir -p "$MARKO_APP/storage"
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
-    if [[ $extension == twig ]]; then
+    views="$work/fixture/app/catalog/resources/views"
+    if [[ $scenario == email-*.twig || $scenario == repository.twig ]]; then
+        extension=twig
+        echo "<?php return ['alternate' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        queries+=('?ordinary=1')
+        if [[ $scenario == email-lines.twig ]]; then
+            echo 'Email {{ notice }}' > "$views/unused.email.twig"
+        elif [[ $scenario == email-same.twig ]]; then
+            printf '\n\n\n\n\nEmail {{ notice }}\n' > "$views/unused.email.twig"
+        fi
+    elif [[ $scenario == *-first.twig ]]; then
+        extension=twig
+        echo "<?php return ['restore_loader' => true, 'identity' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        sed 's/<footer>/<footer data-source="{{ _self }}">/' tests/fixture/app/catalog/resources/views/footer.twig > "$views/footer.twig"
+        echo '<pre id="preview">{{ identity }}</pre>' >> "$views/index.twig"
+    elif [[ $extension == twig ]]; then
         echo "<?php return ['shared_engine' => true];" > "$work/fixture/config/catalog.php"
         # A file earlier in the chain shadows the unrendered Marko template.
         echo 'News from {{ notice }}' > "$work/fixture/email/catalog::unused"
@@ -79,7 +96,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
     "${compose[@]}" -f tests/baseline.yaml up --no-build -d --force-recreate --wait --wait-timeout 60
     plain="http://$("${compose[@]}" port web 8080)/"
     for query in "${queries[@]}"; do
-        if ! curl -fsS "$plain$query" > "$work/response.html"; then
+        if [[ $(curl -fsS -o "$work/response.html" -w '%{http_code}' "$plain$query") != 200 ]]; then
             "${compose[@]}" logs
             exit 1
         fi
@@ -103,7 +120,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
     grep -F 'No HTTP requests recorded' "$work/log"
 
     url="http://$("${compose[@]}" port web 8080)"
-    if ! node tests/scenario.mjs "$extension" "$url" "$work/report" "$report" "$work/baseline.html" "${queries[@]}"; then
+    if ! node tests/scenario.mjs "$scenario" "$extension" "$url" "$work/report" "$report" "$work/baseline.html" "${queries[@]}"; then
         "${compose[@]}" logs
         exit 1
     fi
