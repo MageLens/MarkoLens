@@ -18,16 +18,29 @@ use Marko\View\Twig\TwigView;
 use Marko\View\ViewDataMerger;
 use Marko\View\ViewInterface;
 use Twig\Environment;
+use Twig\Loader\ChainLoader;
 use Twig\Loader\FilesystemLoader;
 use Twig\TwigFilter;
+use Twig\TwigFunction;
+use Twig\TwigTest;
 
 return [
     'boot' => static function (ContainerInterface $container, ConfigRepositoryInterface $config): void {
-        $container->bind('catalog.email', static function (ContainerInterface $container): Environment|Engine {
-            $mail = dirname(__DIR__, 2) . '/email';
-            return $container->has(Environment::class)
-                ? new Environment(new FilesystemLoader($mail))
-                : (new Engine())->setLoader(new FileLoader($mail));
+        $mail = dirname(__DIR__, 2) . '/email';
+        $factory = $config->has('catalog.view_factory') && $config->getBool('catalog.view_factory');
+        $container->bind('catalog.email', static function (ContainerInterface $container) use ($mail, $factory): Environment|Engine {
+            // The factory scenarios repurpose an engine after the container has returned it.
+            if ($container->has(Environment::class)) {
+                $loader = new FilesystemLoader($mail);
+                if (!$factory) {
+                    return new Environment($loader);
+                }
+                $twig = $container->get(Environment::class);
+                $twig->setLoader($loader);
+                return $twig;
+            }
+            $latte = $factory ? $container->get(Engine::class) : new Engine();
+            return $latte->setLoader(new FileLoader($mail));
         });
 
         $twigFactory = static function (ContainerInterface $container): Environment {
@@ -35,7 +48,7 @@ return [
             $twig->addFilter(new TwigFilter('short_day', static fn (string $day) => substr($day, 0, 3)));
             return $twig;
         };
-        if ($config->has('catalog.view_factory') && $config->getBool('catalog.view_factory')) {
+        if ($factory) {
             // Only the view's private engine has short_day. The default engine has no custom filter.
             $container->bind(ViewInterface::class, static function (ContainerInterface $container) use ($twigFactory): ViewInterface {
                 $merger = $container->get(ViewDataMerger::class);
@@ -46,7 +59,10 @@ return [
         } elseif ($container->has(Environment::class)) {
             $container->bind(Environment::class, $twigFactory);
             if ($config->has('catalog.shared_engine') && $config->getBool('catalog.shared_engine')) {
-                $container->instance(Environment::class, $container->get(Environment::class));
+                $twig = $container->get(Environment::class);
+                $twig->setLoader(new ChainLoader([new FilesystemLoader($mail), new ChainLoader([$twig->getLoader()])]));
+                $container->instance(Environment::class, $twig);
+                $container->instance('catalog.email', $twig);
             }
         }
 
@@ -60,6 +76,8 @@ return [
                 }
                 $preview = $container->get(TwigEngineFactory::class)->create();
                 $preview->addFilter(new TwigFilter('preview_label', 'ucfirst'));
+                $preview->addFunction(new TwigFunction('preview_message', 'trim'));
+                $preview->addTest(new TwigTest('visible', 'is_string'));
                 return $preview;
             });
         }

@@ -51,7 +51,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
         done
     fi
     if [[ $extension == html.twig ]]; then
-        echo '{{ catalogMessage|preview_label }}' > "$work/fixture/app/catalog/resources/views/partial.html.twig"
+        echo '{{ catalogMessage is visible ? preview_message(catalogMessage)|preview_label }}' > "$work/fixture/app/catalog/resources/views/partial.html.twig"
     fi
     cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"
