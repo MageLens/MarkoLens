@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 const [extension, url, output, report, baseline] = process.argv.slice(2);
 const plainHtml = readFileSync(baseline, 'utf8');
 const twig = extension.endsWith('twig');
-const expected = twig ? { covered: 19, total: 26 } : { covered: 12, total: 18 };
+const expected = twig ? { covered: 20, total: 28 } : { covered: 12, total: 18 };
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
 const browser = await chromium.launch();
@@ -37,8 +37,11 @@ try {
         const index = { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits };
         if (twig) {
             paths.push(view('hours'));
-            // The last two includes open on lines 9 and 10. Both keywords are on line 10.
+            // The include() on line 8 executes, but the ternary skips the call on line 13.
+            // Both include tags have their keyword on line 11.
             index[10] = hits;
+            index[11] = hits;
+            index[13] = 0;
             // Count the original expressions, including folded captures, but never apply's generated print.
             assert.deepEqual(files[view('hours')].lines, {
                 1: hits, 3: hits, 4: hits, 7: 2 * hits, 9: hits, 11: 4 * hits, 14: 0,

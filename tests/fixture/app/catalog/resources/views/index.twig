@@ -5,6 +5,9 @@
 {% else %}
 <p>{{ notice }}</p>
 {% endif %}
-{% include 'catalog::footer' %}
+{% set content = include('catalog::footer') %}
+{{ content }}
 {%
     include 'original/catalog::footer' %}{% include 'catalog::hours' %}
+{% set preview = available ? '' :
+    include('catalog::unused') %}
