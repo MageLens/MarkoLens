@@ -24,19 +24,22 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-The controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name. Nine scenarios check how Marko shares engines, views and loaders.
+The controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name. Ten scenarios check how Marko shares engines, views and loaders.
 
 - `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. The controller checks that it still has the original `ChainLoader`, inspects the nested chain and adds a loader that includes the partial. An email shadows `catalog::unused` in the chain, so the original Marko template must stay uncovered.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
 - `.html.twig` and `.html.latte` reuse a view that rendered a footer during boot. The engine bound as `catalog.preview` and the view's engine both contribute hits. Only the named Twig engine defines the partial's `preview_label` filter, `preview_message` function and `visible` test.
 - `.factory.twig` and `.factory.latte` use a view factory that creates a private engine for each view. Only the Twig view's engine has the `short_day` filter required by the hours template. An email factory resolves another Marko engine and replaces its loader with a filesystem loader.
-- `.restored.twig` and `.restored.latte` save the original loader and render a footer during boot. The controller previews that file through a filesystem loader with the same cache key, restores the saved loader and renders the page. Only the page render may contribute footer hits.
+- `.restored.twig` and `.restored.latte` save the original loader and render a footer during boot. The controller previews that file through a filesystem loader with the same cache key, restores the saved loader and renders the page. Boot and filesystem previews must contribute no hits.
+- `.retained.twig` stores a `TemplateWrapper` during boot. The controller passes that same object to the view for `{{ include(footer) }}`. Each request must add one hit on each of the first two footer lines and two on the loop body.
 
 Each Latte scenario renders the same partial twice on one engine, once through Marko and once through a filesystem loader. The `.html.latte` scenario renders through Marko first. The others render through the filesystem first. In either order the report must show one hit per request.
 
 The second request also renders an email. Every request must count toward coverage and the email must stay out of the report.
 
-The `.restored.twig` scenario also exercises a new theme-first `ChainLoader`, debug mode and changes to strict variables. Three requests finish boot with a filesystem-only chain, call `removeCache('catalog::footer')` before warming the footer, or combine both changes with the theme. All nine requests must preserve the baseline HTML and cover 27 of 36 lines, including all three footer lines. A template served by the theme must leave the corresponding Marko file uncovered.
+The `.restored.twig` scenario also exercises a new theme-first `ChainLoader`, debug mode, changes to strict variables, boot ending on a filesystem-only chain and cache invalidation before the boot render. A template served by the theme must leave the corresponding Marko file uncovered.
+
+Four more requests call `removeCache('catalog::footer')` in the controller, render the footer through Marko and render it again after changing loaders. The new loader either offers a theme override or lacks the footer entirely. Twig must reuse the first template in both cases. Including the page render, each request must add three hits on each of the first two footer lines and two on the loop body. All thirteen requests must match plain Marko's HTML and cover 27 of 36 lines.
 
 The tests verify individual line counts, conditional attributes, ordinary and grouped Twig includes, a macro named `include` and unchanged sources. Chromium searches and sorts the offline directory tree, follows links and checks the hit counts on every source page against the JSON summary. Reusing the output directory with fewer templates must remove obsolete pages. A rejected export must preserve the previous report.
 
@@ -44,7 +47,7 @@ The tests verify individual line counts, conditional attributes, ordinary and gr
 
 Marko resolves both short and qualified template names. Each physical file appears once in the report. [MageLens/TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) maps Twig source lines, references and fingerprints using the application's Twig environment. A Marko runtime adapter records executed Twig nodes. Latte uses a compiler pass for both inventory and counters. The report merges request records across fresh and cached renders and checks source hashes.
 
-The web image uses the same OpenTelemetry PHP extension as MageLens. Its hooks identify the sources Twig loads through Marko and keep the compiled classes for coverage separate from boot and filesystem renders. The collector runs locally and installs no telemetry exporter.
+The web image uses the same OpenTelemetry PHP extension as MageLens. Its hooks identify Marko sources as Twig compiles them, including during boot. Counters start immediately before HTTP request handling, so templates retained from boot can record later executions. The collector runs locally and installs no telemetry exporter.
 
 The report image pins MageLens 1.11.1 by archive digest and Core 0.3.0 by npm lockfile. MarkoLens passes verified source text and line hits to MageLens’s `scopedFile`, `writeTree` and `directoryView`. Core supplies the overview, line states, metrics, templates, styles and browser script. When updating MageLens, check the imported modules under `compose/bin/` against the pinned release.
 

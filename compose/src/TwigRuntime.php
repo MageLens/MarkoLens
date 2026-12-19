@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
-use ReflectionClass;
 use ReflectionProperty;
 use Twig\Attribute\YieldReady;
 use Twig\Compiler;
@@ -59,18 +58,15 @@ final class TwigRuntime implements NodeVisitorInterface
 {
     private bool $measure = false;
 
-    public static function instrument(Environment $engine, string $cache): void
+    // Called at the first Marko compilation, after the application has had
+    // its normal opportunity to register globals and extensions.
+    public static function instrument(Environment $engine): void
     {
-        $engine->setCache($cache);
-        // The parser constructor and getNodeVisitors() both freeze extensions.
-        // Keep Twig open for controller globals until it actually needs to parse.
-        $engine->setParser((new ReflectionClass(TwigSourcePositions::class))->newLazyProxy(static function () use ($engine) {
-            TwigIncludeCalls::register($engine);
-            $parser = new TwigSourcePositions($engine);
-            // A boot render may have closed addNodeVisitor() already.
-            (new ReflectionProperty(Parser::class, 'visitors'))->setValue($parser, [...$engine->getNodeVisitors(), new self()]);
-            return $parser;
-        }));
+        TwigIncludeCalls::register($engine);
+        $parser = new TwigSourcePositions($engine);
+        // A previous render may have closed addNodeVisitor() already.
+        (new ReflectionProperty(Parser::class, 'visitors'))->setValue($parser, [...$engine->getNodeVisitors(), new self()]);
+        $engine->setParser($parser);
     }
 
     public function enterNode(Node $node, Environment $env): Node

@@ -9,12 +9,9 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
-use Marko\View\Exceptions\TemplateNotFoundException;
 use Marko\View\Twig\ModuleLoader;
 use RuntimeException;
 use Twig\Environment;
-use Twig\Error\LoaderError;
-use Twig\Loader\LoaderInterface;
 use Twig\Source;
 use WeakMap;
 
@@ -22,83 +19,52 @@ use function OpenTelemetry\Instrumentation\hook;
 
 final class TwigLoaderHooks
 {
-    /** @var WeakMap<Environment, self> */
-    private static WeakMap $engines;
-
-    /** @var list<?bool> Nested class lookups. Null until a loader returns a key. */
+    /** @var list<bool> Whether Marko supplied a key for each nested class lookup. */
     private static array $lookups = [];
 
     /** @var WeakMap<Source, true> */
     private static WeakMap $sources;
 
-    private bool $active = false;
-
-    private function __construct(private readonly string $cache) {}
-
-    // Register before the first boot render. Track container engines after boot.
     public static function register(): void
     {
-        self::$engines = new WeakMap();
         self::$sources = new WeakMap();
+        $prepared = new WeakMap();
 
+        // Separate Marko and filesystem classes only when Twig asks a loader
+        // for its key. After removeCache() Twig owns the per-name key and can
+        // reuse the same template even if the application changes loaders.
         $enter = static function (): void {
-            self::$lookups[] = null;
+            self::$lookups[] = false;
         };
-        $cacheKey = static function (LoaderInterface $loader, array $params, ?string $key): void {
-            // The winning child returns its key before the enclosing chains.
+        $cacheKey = static function (ModuleLoader $loader, array $params, ?string $key): void {
             if ($key !== null && self::$lookups) {
-                self::$lookups[array_key_last(self::$lookups)] ??= $loader instanceof ModuleLoader;
+                self::$lookups[array_key_last(self::$lookups)] = true;
             }
         };
         $leave = static function (Environment $engine, array $params, ?string $class): ?string {
-            try {
-                if ($class === null || !isset(self::$engines[$engine])) {
-                    return $class;
-                }
-                return self::$engines[$engine]->templateClass($engine, $params[0], $class);
-            } finally {
-                array_pop(self::$lookups);
-            }
+            return array_pop(self::$lookups) && $class !== null ? 'MarkoLens' . $class : $class;
         };
+
+        // Compile probes from the source actually selected, including wrappers
+        // retained during boot. A cache hit needs no parser or loader changes.
         $source = static function (ModuleLoader $loader, array $params, ?Source $source): void {
             if ($source !== null) {
                 self::$sources[$source] = true;
             }
         };
+        $compile = static function (Environment $engine, array $params) use ($prepared): void {
+            if (isset(self::$sources[$params[0]]) && !isset($prepared[$engine])) {
+                TwigRuntime::instrument($engine);
+                $prepared[$engine] = true;
+            }
+        };
         if (!function_exists('OpenTelemetry\\Instrumentation\\hook')
             || !hook(Environment::class, 'getTemplateClass', $enter, $leave)
-            || !hook(LoaderInterface::class, 'getCacheKey', post: $cacheKey)
-            || !hook(ModuleLoader::class, 'getSourceContext', post: $source)) {
+            || !hook(ModuleLoader::class, 'getCacheKey', post: $cacheKey)
+            || !hook(ModuleLoader::class, 'getSourceContext', post: $source)
+            || !hook(Environment::class, 'compileSource', $compile)) {
             throw new RuntimeException('Twig coverage requires the OpenTelemetry hook extension. Rebuild the web image.');
         }
-    }
-
-    public static function track(Environment $engine, string $cache): void
-    {
-        self::$engines[$engine] = new self($cache);
-    }
-
-    private function templateClass(Environment $engine, string $name, string $class): string
-    {
-        // After removeCache(), Twig skips the loader. Resolve just the loader
-        // choice through the same hook, preserving Twig's invalidation key.
-        if (array_last(self::$lookups) === null) {
-            try {
-                $engine->getLoader()->getCacheKey($name);
-            } catch (LoaderError|TemplateNotFoundException) {
-                // A cached name may be absent from a temporarily installed loader.
-                return $class;
-            }
-        }
-        if (!array_last(self::$lookups)) {
-            return $class;
-        }
-        // An environment can finish boot on a filesystem-only chain.
-        if (!$this->active) {
-            TwigRuntime::instrument($engine, $this->cache);
-            $this->active = true;
-        }
-        return 'MarkoLens' . $class;
     }
 
     public static function loaded(Source $source): bool

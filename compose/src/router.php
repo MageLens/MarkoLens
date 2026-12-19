@@ -20,6 +20,7 @@ if (preg_match('~^/[\w./-]+\.(?:css|m?js|png|jpe?g|gif|webp|svg|ico|woff2?)$~iD'
 }
 
 [$app] = require __DIR__ . '/bootstrap.php';
+Coverage::beginRequest();
 try {
     $app->handleRequest();
 } finally {

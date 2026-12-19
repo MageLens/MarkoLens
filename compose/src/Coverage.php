@@ -17,8 +17,13 @@ final class Coverage
     /** @var array<int, int> Lines discovered by the compiler, including unexecuted branches. */
     private static array $lines = [];
 
-    /** @var array<string, array<int, int>> Execution counts by Marko template name. */
-    private static array $hits = [];
+    /** @var array<string, array<int, int>>|null Counters are inactive during boot. */
+    private static ?array $hits = null;
+
+    public static function beginRequest(): void
+    {
+        self::$hits = [];
+    }
 
     public static function addLine(int $line): void
     {
@@ -36,7 +41,9 @@ final class Coverage
     /** Always true so an inline condition probe preserves short-circuit evaluation. */
     public static function hit(string $name, int $line): true
     {
-        self::$hits[$name][$line] = (self::$hits[$name][$line] ?? 0) + 1;
+        if (self::$hits !== null) {
+            self::$hits[$name][$line] = (self::$hits[$name][$line] ?? 0) + 1;
+        }
         return true;
     }
 

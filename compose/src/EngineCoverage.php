@@ -63,7 +63,9 @@ final class EngineCoverage
         };
         if ($this->engineClass === Environment::class) {
             require_once __DIR__ . '/TwigLoaderHooks.php';
+            require_once __DIR__ . '/TwigRuntime.php';
             TwigLoaderHooks::register();
+            return;
         }
         $container->setPluginInterceptor(new EngineInterceptor($container->get(PluginInterceptor::class), $this));
     }
@@ -95,8 +97,7 @@ final class EngineCoverage
         }
     }
 
-    // Leave boot renders alone. Only engines still owned by the application
-    // survive in the weak map, and later resolutions are instrumented on demand.
+    // Instrument surviving Latte engines after boot and later resolutions on demand.
     public function start(Closure $instrument): void
     {
         $this->instrument = $instrument;
