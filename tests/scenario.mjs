@@ -19,8 +19,11 @@ const browser = await chromium.launch();
 
 try {
     const page = await browser.newPage();
+    let footerRenders = 0;
     for (const [offset, query] of queries.entries()) {
         const hits = offset + 1;
+        // The two controller renders use an empty days list. Only the page runs the loop body.
+        footerRenders += new URLSearchParams(query).has('switch') ? 3 : 1;
         const response = await page.goto(url + query);
         assert.equal(response.status(), 200);
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
@@ -66,7 +69,7 @@ try {
         }
         assert.deepEqual(Object.keys(files).sort(), paths.sort());
         assert.deepEqual(files[view('index')].lines, index);
-        assert.deepEqual(files[view('footer')].lines, { 1: hits, 2: hits, 3: 2 * hits });
+        assert.deepEqual(files[view('footer')].lines, { 1: footerRenders, 2: footerRenders, 3: 2 * hits });
         assert.deepEqual(files[view('unused')].lines, { 6: 0 });
         // The first elseif is false, the second is true, the third must never run.
         assert.deepEqual(files[original].lines, { 1: hits, 2: 0, 3: hits, 4: 0, 5: hits, 7: hits, 8: 0, 9: 0 });

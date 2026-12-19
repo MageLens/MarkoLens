@@ -32,7 +32,7 @@ cp -R compose "$work/"
 mkdir "$work/report"
 echo 'Keep this file' > "$work/report/notes.txt"
 
-for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte; do
+for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte retained.twig; do
     engine=${extension##*.}
     queries=('' '?email=1')
     mkdir -p "$MARKO_APP/storage"
@@ -46,6 +46,8 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
         echo "<?php return ['shared_view' => true];" > "$work/fixture/config/catalog.php"
     elif [[ $extension == factory.* ]]; then
         echo "<?php return ['view_factory' => true];" > "$work/fixture/config/catalog.php"
+    elif [[ $extension == retained.twig ]]; then
+        echo "<?php return ['restore_loader' => true, 'retain_footer' => true];" > "$work/fixture/config/catalog.php"
     elif [[ $extension == restored.* ]]; then
         echo "<?php return ['restore_loader' => true];" > "$work/fixture/config/catalog.php"
         if [[ $extension == restored.twig ]]; then
@@ -53,6 +55,7 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
             echo 'Theme {{ notice }}' > "$work/fixture/theme/catalog::unused"
             queries+=('?theme=1' '?debug=1' '?loose=1' '?theme=1&debug=1')
             queries+=('?late=1' '?invalidate=1' '?late=1&invalidate=1&theme=1')
+            queries+=('?switch=theme' '?switch=missing' '?switch=theme' '?switch=missing')
         fi
     fi
     if [[ $extension != "$engine" ]]; then
@@ -63,6 +66,10 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
     fi
     if [[ $extension == html.twig ]]; then
         echo '{{ catalogMessage is visible ? preview_message(catalogMessage)|preview_label }}' > "$work/fixture/app/catalog/resources/views/partial.html.twig"
+    elif [[ $extension == retained.twig ]]; then
+        # Keep the output and include probes on separate lines, as in the original.
+        sed -e "s/{% set content = include('catalog::footer') %}/{{/" -e 's/{{ content }}/    include(footer) }}/' \
+            tests/fixture/app/catalog/resources/views/index.twig > "$work/fixture/app/catalog/resources/views/index.$extension"
     fi
     cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"

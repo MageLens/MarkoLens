@@ -81,6 +81,9 @@ return [
             if ($engine instanceof Environment && isset($_GET['invalidate'])) {
                 $engine->removeCache('catalog::footer');
             }
+            if ($config->has('catalog.retain_footer') && $config->getBool('catalog.retain_footer')) {
+                $container->instance('catalog.footer', $engine->load('catalog::footer'));
+            }
             $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
             if ($engine instanceof Environment && isset($_GET['late'])) {
                 // Only the controller will put the saved Marko loader back.

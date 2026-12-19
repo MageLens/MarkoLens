@@ -64,6 +64,7 @@ final class CatalogController
             }
         }
 
+        $shop = 'Market';
         if ($this->container->has('catalog.original')) {
             // Preview the warmed footer through the filesystem, then restore
             // the loader captured at boot before rendering the whole page.
@@ -100,6 +101,16 @@ final class CatalogController
             if (trim($html) !== '<footer>Preview</footer>') {
                 throw new \LogicException('Unexpected footer preview');
             }
+            if ($page instanceof Environment && isset($_GET['switch'])) {
+                $page->removeCache('catalog::footer');
+                $page->render('catalog::footer', $data);
+                $page->setLoader($_GET['switch'] === 'theme'
+                    ? new ChainLoader([new ArrayLoader(['catalog::footer' => 'Theme footer']), $original])
+                    : new FilesystemLoader(dirname(__DIR__, 4) . '/email'));
+                // Surface the selected template in the page for the plain Marko comparison.
+                $shop = trim(strip_tags($page->render('catalog::footer', ['shop' => $shop, 'days' => []])));
+                $page->setLoader($original);
+            }
         }
 
         if (isset($_GET['email'])) {
@@ -117,9 +128,10 @@ final class CatalogController
             'available' => true,
             'price' => '€5',
             'notice' => 'Sold out',
-            'shop' => 'Market',
+            'shop' => $shop,
             'days' => ['Saturday', 'Sunday'],
             'partial' => trim($partial),
+            'footer' => $this->container->has('catalog.footer') ? $this->container->get('catalog.footer') : null,
         ]);
     }
 }
