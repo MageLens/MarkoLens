@@ -1,0 +1,4 @@
+services:
+  web:
+    # Serve the fixture's own public/index.php with no coverage bootstrap or router.
+    command: ["php", "-S", "0.0.0.0:8080", "-t", "public"]

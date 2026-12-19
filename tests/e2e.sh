@@ -37,6 +37,14 @@ for extension in twig latte html.twig html.latte; do
     cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"
     composer install --working-dir="$MARKO_APP" --no-interaction --no-plugins --no-scripts --no-progress
+
+    # Recreating the service gives the measured run a fresh storage volume.
+    "${compose[@]}" -f tests/baseline.yaml up --no-build -d --force-recreate --wait --wait-timeout 60
+    if ! curl -fsS "http://$("${compose[@]}" port web 8080)/" > "$work/baseline.html"; then
+        "${compose[@]}" logs
+        exit 1
+    fi
+
     if ! "${compose[@]}" up -d --force-recreate --wait --wait-timeout 60; then
         "${compose[@]}" logs
         exit 1
@@ -50,7 +58,7 @@ for extension in twig latte html.twig html.latte; do
     grep -F 'No HTTP requests recorded' "$work/log"
 
     url="http://$("${compose[@]}" port web 8080)"
-    if ! node tests/scenario.mjs "$extension" "$url" "$work/report" "$report"; then
+    if ! node tests/scenario.mjs "$extension" "$url" "$work/report" "$report" "$work/baseline.html"; then
         "${compose[@]}" logs
         exit 1
     fi

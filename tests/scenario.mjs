@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
-const [extension, url, output, report] = process.argv.slice(2);
+const [extension, url, output, report, baseline] = process.argv.slice(2);
+const plainHtml = readFileSync(baseline, 'utf8');
 const twig = extension.endsWith('twig');
 const expected = twig ? { covered: 19, total: 26 } : { covered: 12, total: 18 };
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
@@ -17,6 +18,7 @@ try {
     for (const hits of [1, 2]) {
         const response = await page.goto(url);
         assert.equal(response.status(), 200);
+        assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
         assert.equal(await page.locator('h1').textContent(), 'Tea & <Coffee>');
         const color = await page.locator('h1').evaluate(title => getComputedStyle(title).color);
         assert.equal(color, 'rgb(20, 70, 95)');
