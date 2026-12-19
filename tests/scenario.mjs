@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 const [extension, url, output, report, baseline] = process.argv.slice(2);
 const plainHtml = readFileSync(baseline, 'utf8');
 const twig = extension.endsWith('twig');
-const expected = twig ? { covered: 24, total: 33 } : { covered: 12, total: 18 };
+const expected = twig ? { covered: 27, total: 36 } : { covered: 14, total: 20 };
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
 const browser = await chromium.launch();
@@ -26,6 +26,7 @@ try {
         assert.equal(await page.locator('p').textContent(), '€5');
         assert.equal(await page.locator('footer').textContent(), 'Market');
         assert.equal(await page.locator('input').inputValue(), '€5');
+        assert.equal(await page.locator('output').textContent(), 'Open today');
         if (twig) {
             assert.equal(await page.locator('aside').textContent(), extension === 'twig' ? 'Open today' : 'Welcome');
             assert.equal(await page.locator('small').textContent(), 'Market');
@@ -35,8 +36,10 @@ try {
 
         execFileSync(report, [output], { stdio: 'inherit' });
         const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
-        const paths = [view('footer'), view('index'), view('unused'), original];
+        const paths = [view('footer'), view('index'), view('partial'), view('unused'), original];
+        assert.deepEqual(files[view('partial')].lines, { 1: hits });
         const index = { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits };
+        index[twig ? 18 : 10] = hits;
         if (twig) {
             paths.push(view('hours'), view('details'));
             // The include() on line 8 executes, but the ternary skips the call on line 13.
@@ -49,7 +52,8 @@ try {
             index[15] = hits;
             index[16] = hits;
             index[17] = 0;
-            assert.deepEqual(files[view('details')].lines, { 1: hits });
+            // The macro declaration named include is not a call to Twig's include function.
+            assert.deepEqual(files[view('details')].lines, { 2: hits, 4: hits });
             // Count the original expressions, including folded captures, but never apply's generated print.
             assert.deepEqual(files[view('hours')].lines, {
                 1: hits, 3: hits, 4: hits, 7: 2 * hits, 9: hits, 11: 4 * hits, 14: 0,

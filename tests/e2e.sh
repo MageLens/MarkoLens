@@ -23,14 +23,18 @@ cp -R compose "$work/"
 ' "$work/compose"
 "${compose[@]}" build
 
-for extension in twig latte html.twig html.latte; do
+for extension in twig latte html.twig html.latte transient.twig; do
     engine=${extension##*.}
     mkdir -p "$MARKO_APP/storage"
     cp -R tests/fixture "$work/fixture"
-    if [[ $extension != "$engine" ]]; then
-        mkdir "$work/fixture/config"
-        printf "<?php return ['extension' => '.%s'];\n" "$extension" > "$work/fixture/config/view.php"
+    mkdir "$work/fixture/config"
+    if [[ $extension == twig ]]; then
+        echo "<?php return ['shared_engine' => true];" > "$work/fixture/config/catalog.php"
+    elif [[ $extension == html.* ]]; then
         echo "<?php return ['shared_view' => true];" > "$work/fixture/config/catalog.php"
+    fi
+    if [[ $extension != "$engine" ]]; then
+        printf "<?php return ['extension' => '.%s'];\n" "$extension" > "$work/fixture/config/view.php"
         for file in "$work/fixture"/{app/catalog,modules/original/catalog}/resources/views/*."$engine"; do
             mv "$file" "${file%.*}.$extension"
         done

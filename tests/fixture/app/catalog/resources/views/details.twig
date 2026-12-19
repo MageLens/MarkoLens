@@ -1,1 +1,4 @@
-<small>{{ shop }}</small>
+{% macro include(label) %}
+<small>{{ label }}</small>
+{% endmacro %}
+{{ _self.include(shop) }}
