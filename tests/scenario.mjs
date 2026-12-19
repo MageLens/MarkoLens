@@ -28,7 +28,8 @@ function checkEmbeds(pageText, hits) {
     execFileSync(report, [output], { stdio: 'inherit' });
     const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
     const index = { 1: hits, 3: hits, 4: 1, 6: hits - 1 };
-    if (nested) Object.assign(index, { 10: hits, 12: hits, 14: hits, 17: hits });
+    // The panel runs once in the page and once through renderBlock().
+    if (nested) Object.assign(index, { 11: 2 * hits, 13: 2 * hits, 15: 2 * hits, 18: 2 * hits });
     // The parent block is overridden in every render. Neither preview counts.
     assert.deepEqual(Object.fromEntries(Object.entries(files).map(([path, file]) => [path, file.lines])), {
         [view('index')]: index,

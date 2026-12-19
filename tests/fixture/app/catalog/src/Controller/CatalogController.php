@@ -34,9 +34,13 @@ final class CatalogController
         if ($config->has('catalog.embeds')) {
             $data = ['available' => !isset($_GET['sold']), 'title' => 'Market', 'notice' => 'Sold out'];
             $response = $this->view->render('catalog::index', $data);
-            // Repeat the same embeds through filesystem and inline previews.
-            // Only the Marko render above may add hits to the enclosing source.
             $engine = $this->container->get(Environment::class);
+            $index = $engine->load('catalog::index');
+            if ($index->hasBlock('panel') && trim($index->renderBlock('panel', $data)) !== "Market\nSold out") {
+                throw new \LogicException('The standalone panel rendered unexpected content');
+            }
+            // Repeat the same embeds through filesystem and inline previews.
+            // Only the Marko renders above may add hits to the enclosing source.
             $file = $this->container->get(TemplateResolverInterface::class)->resolve('catalog::index');
             $engine->setLoader(new ChainLoader([new FilesystemLoader(dirname($file)), $engine->getLoader()]));
             if ($engine->render(basename($file), $data) !== $response->body()
@@ -146,6 +150,9 @@ final class CatalogController
                 }
                 try {
                     $page->createTemplate(isset($_GET['error']) ? '{{' : '{{ message }}');
+                    if (isset($_GET['error'])) {
+                        throw new \LogicException('Expected an inline syntax error');
+                    }
                 } catch (SyntaxError $error) {
                     if (!isset($_GET['error'])) {
                         throw $error;

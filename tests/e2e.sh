@@ -60,6 +60,7 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
 TWIG
         if [[ $scenario == nested-embed.twig ]]; then
             cat >> "$views/index.twig" <<'TWIG'
+{% block panel %}
 {% embed 'catalog::details' %}
 {% block detail %}
 {% embed 'catalog::details' %}
@@ -70,6 +71,7 @@ TWIG
 {{ notice }}
 {% endblock %}
 {% endembed %}
+{% endblock %}
 TWIG
         fi
     elif [[ $scenario == inline-before.twig || $scenario == inline-after.twig ]]; then
@@ -89,8 +91,7 @@ TWIG
         extension=twig
         echo "<?php return ['restore_loader' => true, 'identity' => '$scenario'];" > "$work/fixture/config/catalog.php"
         if [[ $scenario == inline-* ]]; then
-            sed '1c\
-<footer data-source="{{ _self }}">{{ include(template_from_string("{{ shop }}")) }}</footer>' \
+            sed 's|<footer>{{ shop }}|<footer data-source="{{ _self }}">{{ include(template_from_string("{{ shop }}")) }}|' \
                 tests/fixture/app/catalog/resources/views/footer.twig > "$views/footer.twig"
         else
             sed 's/<footer>/<footer data-source="{{ _self }}">/' tests/fixture/app/catalog/resources/views/footer.twig > "$views/footer.twig"
@@ -147,6 +148,11 @@ TWIG
             cmp "$work/0.html" "$work/$offset.html"
         fi
     done
+    if [[ $scenario == inline-before.twig ]]; then
+        cp "$work/0.html" "$work/inline-before.html"
+    elif [[ $scenario == inline-after.twig ]]; then
+        cmp "$work/inline-before.html" "$work/0.html"
+    fi
 
     if ! "${compose[@]}" up -d --force-recreate --timeout 1 --wait --wait-timeout 60; then
         "${compose[@]}" logs
