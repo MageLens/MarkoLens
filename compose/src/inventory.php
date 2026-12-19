@@ -5,6 +5,7 @@ declare(strict_types=1);
 use MageLens\TwigCodeCoverage\TemplateParser;
 use Marko\View\TemplateResolverInterface;
 use MarkoLens\Coverage;
+use MarkoLens\TwigIncludeCalls;
 use Twig\Environment;
 
 // A module can render a view in its boot callback, before the first inventory compile.
@@ -18,6 +19,7 @@ $resolver = $app->container->get(TemplateResolverInterface::class);
 // Discard lines collected while application boot callbacks warmed the cache.
 Coverage::takeLines();
 $twig = $engine instanceof Environment ? new TemplateParser($engine) : null;
+$includes = $twig ? TwigIncludeCalls::register($engine) : null;
 $files = [];
 foreach (templateNames($resolver, $app->modules) as $name) {
     $path = Coverage::path($resolver, $name);
@@ -26,8 +28,9 @@ foreach (templateNames($resolver, $app->modules) as $name) {
     }
 
     if ($twig !== null) {
-        $map = $twig->parse($engine->getLoader()->getSourceContext($name));
-        $lines = [];
+        $source = $engine->getLoader()->getSourceContext($name);
+        $map = $twig->parse($source);
+        $lines = $includes->linesFor($source);
         foreach ($map['units'] as $unit) {
             if (in_array($unit['kind'], ['expression', 'if', 'elseif', 'for'], true)) {
                 $lines[$unit['line']] = 0;

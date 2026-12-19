@@ -10,12 +10,13 @@ use Twig\Attribute\YieldReady;
 use Twig\Compiler;
 use Twig\Environment;
 use Twig\Node\{ForNode, IfNode, IncludeNode, Node, Nodes, PrintNode, SetNode};
-use Twig\Node\Expression\{AbstractExpression, ConstantExpression, FunctionExpression};
+use Twig\Node\Expression\{AbstractExpression, ConstantExpression};
 use Twig\NodeVisitor\NodeVisitorInterface;
 use Twig\Parser;
 use Twig\Token;
 
 require __DIR__ . '/TwigCoverageLoader.php';
+require __DIR__ . '/TwigIncludeCalls.php';
 
 // Keep the opening delimiters used by TwigCodeCoverage before Twig drops them.
 final class TwigSourcePositions extends Parser
@@ -23,13 +24,6 @@ final class TwigSourcePositions extends Parser
     public function getCurrentToken(): Token
     {
         $token = parent::getCurrentToken();
-        // Twig uses the opening parenthesis for calls. TwigCodeCoverage uses the function name.
-        if ($token->test(Token::OPERATOR_TYPE, '(')) {
-            $name = $this->getStream()->look(-1);
-            if ($name->test(Token::NAME_TYPE, ['include', 'sw_include']) && $name->getLine() !== $token->getLine()) {
-                return new Token(Token::OPERATOR_TYPE, '(', $name->getLine(), $token->getOffset());
-            }
-        }
         if ($token->test(Token::NAME_TYPE, ['if', 'for', 'include', 'embed', 'block'])) {
             $start = $this->getStream()->look(-1);
             // Tag parsers use the keyword line. Two keywords can share a line
@@ -66,6 +60,7 @@ final class TwigRuntime implements NodeVisitorInterface
         // The parser constructor and getNodeVisitors() both freeze extensions.
         // Keep Twig open for controller globals until it actually needs to parse.
         $engine->setParser((new ReflectionClass(TwigSourcePositions::class))->newLazyProxy(static function () use ($engine) {
+            TwigIncludeCalls::register($engine);
             $parser = new TwigSourcePositions($engine);
             // A boot render may have closed addNodeVisitor() already.
             (new ReflectionProperty(Parser::class, 'visitors'))->setValue($parser, [...$engine->getNodeVisitors(), new self()]);
@@ -103,8 +98,8 @@ final class TwigRuntime implements NodeVisitorInterface
 
     public function leaveNode(Node $node, Environment $env): Node
     {
-        if ($node instanceof FunctionExpression && in_array($node->getAttribute('name'), ['include', 'sw_include'], true)) {
-            return new TwigProbe(['expression' => $node], [], $node->getTemplateLine());
+        if ($node->hasAttribute('markolens_include_line')) {
+            return new TwigProbe(['expression' => $node], [], $node->getAttribute('markolens_include_line'));
         }
         if ($node instanceof SetNode && $node->getNode('values')->hasAttribute('markolens_print_line')) {
             $line = $node->getNode('values')->getAttribute('markolens_print_line');

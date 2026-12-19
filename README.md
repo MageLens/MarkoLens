@@ -18,7 +18,7 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-The route renders two footers, one selected by short name and one by the original module's full name. The Twig module registers an environment with a custom filter and warms a footer during boot. The tests verify individual line counts, conditional attributes, template includes, unchanged sources and rejection of stale results.
+The route renders two footers, one selected by short name and one by the original module's full name. With custom suffixes, both drivers resolve a shared view and render a footer during boot. The default Twig scenario registers a global in the controller before its first render. The tests verify individual line counts, conditional attributes, template includes, unchanged sources and rejection of stale results.
 
 ## How it works
 
