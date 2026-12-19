@@ -42,7 +42,7 @@ final class CatalogController
         if (isset($_GET['email'])) {
             $mail = $this->container->get('catalog.email');
             $subject = $mail instanceof Environment
-                ? $mail->render('subject.twig', ['shop' => 'Market'])
+                ? $mail->resolveTemplate(['catalog::unused', 'subject.twig'])->render(['notice' => 'Market', 'shop' => 'Market'])
                 : $mail->renderToString('subject.latte', ['shop' => 'Market']);
             if (trim($subject) !== 'News from Market') {
                 throw new \LogicException('Unexpected email subject');

@@ -39,6 +39,8 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
     mkdir "$work/fixture/config"
     if [[ $extension == twig ]]; then
         echo "<?php return ['shared_engine' => true];" > "$work/fixture/config/catalog.php"
+        # A file earlier in the chain shadows the unrendered Marko template.
+        echo 'News from {{ notice }}' > "$work/fixture/email/catalog::unused"
     elif [[ $extension == html.* ]]; then
         echo "<?php return ['shared_view' => true];" > "$work/fixture/config/catalog.php"
     elif [[ $extension == factory.* ]]; then
