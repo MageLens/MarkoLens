@@ -48,16 +48,21 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
             mv "$file" "${file%.*}.$extension"
         done
     fi
+    if [[ $extension == html.twig ]]; then
+        echo '{{ catalogMessage|preview_label }}' > "$work/fixture/app/catalog/resources/views/partial.html.twig"
+    fi
     cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"
     composer install --working-dir="$MARKO_APP" --no-interaction --no-plugins --no-scripts --no-progress
 
     # Recreating the service gives the measured run a fresh storage volume.
     "${compose[@]}" -f tests/baseline.yaml up --no-build -d --force-recreate --wait --wait-timeout 60
-    if ! curl -fsS "http://$("${compose[@]}" port web 8080)/" > "$work/baseline.html"; then
+    plain="http://$("${compose[@]}" port web 8080)/"
+    if ! curl -fsS "$plain" > "$work/baseline.html" || ! curl -fsS "${plain}?email=1" > "$work/email.html"; then
         "${compose[@]}" logs
         exit 1
     fi
+    cmp "$work/baseline.html" "$work/email.html"
 
     if ! "${compose[@]}" up -d --force-recreate --timeout 1 --wait --wait-timeout 60; then
         "${compose[@]}" logs
@@ -79,12 +84,15 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
     diff -ru "$work/fixture/app" "$MARKO_APP/app"
     diff -ru "$work/fixture/modules" "$MARKO_APP/modules"
 
+    cp -R "$work/report" "$work/saved"
     echo 'Changed' >> "$MARKO_APP/app/catalog/resources/views/index.$extension"
-    if "$report" "$work/invalid" >"$work/log" 2>&1; then
+    if "$report" "$work/report" >"$work/log" 2>&1; then
         echo 'Accepted hits against a changed template' >&2
         exit 1
     fi
     grep -F 'Template changed during coverage' "$work/log"
+    diff -ru "$work/saved" "$work/report"
     "${compose[@]}" down --volumes --timeout 1
-    rm -rf "$MARKO_APP" "$work/report" "$work/fixture"
+    # Export into the same directory next time. Latte has fewer files than Twig.
+    rm -rf "$MARKO_APP" "$work/saved" "$work/fixture"
 done

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
@@ -20,7 +20,8 @@ const browser = await chromium.launch();
 try {
     const page = await browser.newPage();
     for (const hits of [1, 2]) {
-        const response = await page.goto(url);
+        // The second request also renders an unrelated filesystem template.
+        const response = await page.goto(hits === 1 ? url : url + '?email=1');
         assert.equal(response.status(), 200);
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
         assert.equal(await page.locator('h1').textContent(), 'Tea & <Coffee>');
@@ -80,6 +81,9 @@ try {
     const data = JSON.parse(await page.locator('#coverage-data').textContent());
     assert.equal(data.schemaVersion, 1);
     assert.deepEqual(data.files.map(file => file.path).sort(), Object.keys(files).sort());
+    const pages = readdirSync(resolve(output, 'combined')).filter(name => /^source-\d+\.html$/.test(name));
+    assert.deepEqual(pages.map(name => 'combined/' + name).sort(), data.files.map(file => file.href).sort(),
+        'An earlier export left stale template sources');
     assert.ok((await page.locator('#summary').textContent()).includes(`${expected.covered} / ${expected.total}`));
     assert.equal(await page.locator('link[rel="stylesheet"]').getAttribute('href'), 'combined/report.css');
     assert.ok(readFileSync(resolve(output, 'combined/php-code-coverage.LICENSE'), 'utf8').length > 0);

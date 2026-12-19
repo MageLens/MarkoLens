@@ -23,11 +23,21 @@ final class CatalogController
     #[Get('/')]
     public function index(): Response
     {
+        if (isset($_GET['email'])) {
+            $mail = $this->container->get('catalog.email');
+            $subject = $mail instanceof Environment
+                ? $mail->render('subject.twig', ['shop' => 'Market'])
+                : $mail->renderToString('subject.latte', ['shop' => 'Market']);
+            if (trim($subject) !== 'News from Market') {
+                throw new \LogicException('Unexpected email subject');
+            }
+        }
+
         $preview = $this->container->has('catalog.preview') ? 'catalog.preview' : null;
         // Only a shared environment should expose the controller's global to the main view.
         if ($this->container->has(Environment::class)) {
             $twig = $this->container->get($preview ?? Environment::class);
-            $twig->addGlobal('catalogMessage', 'Open today');
+            $twig->addGlobal('catalogMessage', $preview ? 'open today' : 'Open today');
             // Both named and anonymous inline templates include a real file.
             $inline = "{% if catalogMessage %}{{ include('catalog::partial') }}{% endif %}";
             $partial = $twig->createTemplate($inline, $preview)->render();

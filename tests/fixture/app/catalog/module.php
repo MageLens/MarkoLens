@@ -7,6 +7,8 @@
 
 declare(strict_types=1);
 
+use Latte\Engine;
+use Latte\Loaders\FileLoader;
 use Marko\Config\ConfigRepositoryInterface;
 use Marko\Core\Container\ContainerInterface;
 use Marko\View\Latte\LatteEngineFactory;
@@ -16,10 +18,18 @@ use Marko\View\Twig\TwigView;
 use Marko\View\ViewDataMerger;
 use Marko\View\ViewInterface;
 use Twig\Environment;
+use Twig\Loader\FilesystemLoader;
 use Twig\TwigFilter;
 
 return [
     'boot' => static function (ContainerInterface $container, ConfigRepositoryInterface $config): void {
+        $container->bind('catalog.email', static function (ContainerInterface $container): Environment|Engine {
+            $mail = dirname(__DIR__, 2) . '/email';
+            return $container->has(Environment::class)
+                ? new Environment(new FilesystemLoader($mail))
+                : (new Engine())->setLoader(new FileLoader($mail));
+        });
+
         $twigFactory = static function (ContainerInterface $container): Environment {
             $twig = $container->get(TwigEngineFactory::class)->create();
             $twig->addFilter(new TwigFilter('short_day', static fn (string $day) => substr($day, 0, 3)));
@@ -44,8 +54,14 @@ return [
             // Only the view is a singleton. Resolving the engine again creates a different instance.
             $container->singleton(ViewInterface::class);
             $container->get(ViewInterface::class)->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
-            $factory = $container->has(Environment::class) ? TwigEngineFactory::class : LatteEngineFactory::class;
-            $container->bind('catalog.preview', static fn (ContainerInterface $container) => $container->get($factory)->create());
+            $container->bind('catalog.preview', static function (ContainerInterface $container): Environment|Engine {
+                if (!$container->has(Environment::class)) {
+                    return $container->get(LatteEngineFactory::class)->create();
+                }
+                $preview = $container->get(TwigEngineFactory::class)->create();
+                $preview->addFilter(new TwigFilter('preview_label', 'ucfirst'));
+                return $preview;
+            });
         }
 
         // Simulate an application warming a view during the inventory process.
