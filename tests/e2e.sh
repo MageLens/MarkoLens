@@ -30,6 +30,7 @@ for extension in twig latte html.twig html.latte; do
     if [[ $extension != "$engine" ]]; then
         mkdir "$work/fixture/config"
         printf "<?php return ['extension' => '.%s'];\n" "$extension" > "$work/fixture/config/view.php"
+        echo "<?php return ['shared_view' => true];" > "$work/fixture/config/catalog.php"
         for file in "$work/fixture"/{app/catalog,modules/original/catalog}/resources/views/*."$engine"; do
             mv "$file" "${file%.*}.$extension"
         done

@@ -11,3 +11,7 @@
     include 'original/catalog::footer' %}{% include 'catalog::hours' %}
 {% set preview = available ? '' :
     include('catalog::unused') %}
+<aside>{{ catalogMessage|default('Welcome') }}</aside>
+{% set details = (include)('catalog::details') %}
+{{ details }}
+{% set skipped = available ? '' : (include)('catalog::unused') %}

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Marko\Config\ConfigRepositoryInterface;
 use Marko\Core\Container\ContainerInterface;
 use Marko\View\Twig\TwigEngineFactory;
 use Marko\View\ViewInterface;
@@ -9,15 +10,23 @@ use Twig\Environment;
 use Twig\TwigFilter;
 
 return [
-    'boot' => static function (ContainerInterface $container): void {
+    'boot' => static function (ContainerInterface $container, ConfigRepositoryInterface $config): void {
+        $shared = $config->has('catalog.shared_view') && $config->getBool('catalog.shared_view');
         if ($container->has(Environment::class)) {
-            $twig = $container->get(TwigEngineFactory::class)->create();
-            $twig->addFilter(
-                new TwigFilter('short_day', static fn (string $day) => substr($day, 0, 3)),
-            );
-            $container->instance(Environment::class, $twig);
-            // A request can reuse a template already loaded by the application during boot.
-            $twig->render('catalog::footer', ['shop' => 'Preview', 'days' => []]);
+            $container->bind(Environment::class, static function (ContainerInterface $container): Environment {
+                $twig = $container->get(TwigEngineFactory::class)->create();
+                $twig->addFilter(new TwigFilter('short_day', static fn (string $day) => substr($day, 0, 3)));
+                return $twig;
+            });
+            if (!$shared) {
+                $container->instance(Environment::class, $container->get(Environment::class));
+            }
+        }
+
+        if ($shared) {
+            // Only the view is a singleton. Resolving the engine again creates a different instance.
+            $container->singleton(ViewInterface::class);
+            $container->get(ViewInterface::class)->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
         }
 
         // Simulate an application warming a view during the inventory process.
