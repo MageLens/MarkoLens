@@ -19,6 +19,7 @@ use Marko\View\ViewInterface;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
 use Twig\Loader\ChainLoader;
+use Twig\Loader\FilesystemLoader;
 
 final class CatalogController
 {
@@ -60,6 +61,26 @@ final class CatalogController
             $partial = $rendered['catalog::partial'];
             if ($partial !== $rendered[$file]) {
                 throw new \LogicException('Unexpected filesystem render');
+            }
+        }
+
+        if ($this->container->has('catalog.original')) {
+            // Preview the warmed footer through the filesystem, then restore
+            // the loader captured at boot before rendering the whole page.
+            $page = $this->container->get('catalog.page');
+            $footer = $this->container->get(TemplateResolverInterface::class)->resolve('catalog::footer');
+            $data = ['shop' => 'Preview', 'days' => []];
+            if ($page instanceof Environment) {
+                // With a separate root Twig uses the same absolute key as Marko.
+                $page->setLoader(new FilesystemLoader(dirname($footer), getcwd() . '/public'));
+                $html = $page->render(basename($footer), $data);
+            } else {
+                $page->setLoader(new FileLoader());
+                $html = $page->renderToString($footer, $data);
+            }
+            $page->setLoader($this->container->get('catalog.original'));
+            if (trim($html) !== '<footer>Preview</footer>') {
+                throw new \LogicException('Unexpected footer preview');
             }
         }
 

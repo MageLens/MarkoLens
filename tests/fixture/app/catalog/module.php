@@ -68,6 +68,19 @@ return [
             }
         }
 
+        if ($config->has('catalog.restore_loader') && $config->getBool('catalog.restore_loader')) {
+            // Save the original loader before the engine or view reaches the container.
+            $engine = $container->has(Environment::class)
+                ? $twigFactory($container)
+                : $container->get(LatteEngineFactory::class)->create();
+            $container->instance('catalog.original', $engine->getLoader());
+            $container->instance('catalog.page', $engine);
+            $merger = $container->get(ViewDataMerger::class);
+            $view = $engine instanceof Environment ? new TwigView($engine, $merger) : new LatteView($engine, $merger);
+            $container->instance(ViewInterface::class, $view);
+            $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
+        }
+
         if ($config->has('catalog.shared_view') && $config->getBool('catalog.shared_view')) {
             // Only the view is a singleton. Resolving the engine again creates a different instance.
             $container->singleton(ViewInterface::class);

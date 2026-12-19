@@ -32,7 +32,7 @@ cp -R compose "$work/"
 mkdir "$work/report"
 echo 'Keep this file' > "$work/report/notes.txt"
 
-for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte; do
+for extension in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte; do
     engine=${extension##*.}
     mkdir -p "$MARKO_APP/storage"
     cp -R tests/fixture "$work/fixture"
@@ -45,6 +45,8 @@ for extension in twig latte html.twig html.latte transient.twig factory.twig fac
         echo "<?php return ['shared_view' => true];" > "$work/fixture/config/catalog.php"
     elif [[ $extension == factory.* ]]; then
         echo "<?php return ['view_factory' => true];" > "$work/fixture/config/catalog.php"
+    elif [[ $extension == restored.* ]]; then
+        echo "<?php return ['restore_loader' => true];" > "$work/fixture/config/catalog.php"
     fi
     if [[ $extension != "$engine" ]]; then
         printf "<?php return ['extension' => '.%s'];\n" "$extension" > "$work/fixture/config/view.php"
