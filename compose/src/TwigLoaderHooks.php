@@ -19,55 +19,39 @@ use WeakMap;
 
 use function OpenTelemetry\Instrumentation\hook;
 
+require_once __DIR__ . '/TwigExecution.php';
+
 final class TwigLoaderHooks
 {
-    /** @var list<?bool> Each nested load starts without a loader decision. */
+    /** @var list<array{LoaderInterface, bool}|null> One decision per nested load. */
     private static array $loads = [];
-
-    /** @var WeakMap<Template, bool> Initial selection for wrappers retained across loader changes. */
-    private static WeakMap $origins;
-
-    /** @var WeakMap<Template, bool> A second loader can return the very same template object. */
-    private static WeakMap $aliases;
 
     public static function register(): void
     {
-        self::$origins = new WeakMap();
-        self::$aliases = new WeakMap();
         $prepared = new WeakMap();
-
-        // Observe Twig's own lookups. The winning child returns before the chain.
-        // On the first load after removeCache(), only the source is requested.
         $enter = static function (): void {
             self::$loads[] = null;
         };
         $resolved = static function (LoaderInterface $loader, array $params, mixed $result): void {
             if ($result !== null && self::$loads) {
-                self::$loads[array_key_last(self::$loads)] ??= $loader instanceof ModuleLoader;
+                // In a chain, the first successful return identifies the winning
+                // child. The last return identifies the environment's loader.
+                $index = array_key_last(self::$loads);
+                $marko = self::$loads[$index][1] ?? $loader instanceof ModuleLoader;
+                self::$loads[$index] = [$loader, $marko];
             }
         };
         $leave = static function (Environment|Template $caller, array $params, TemplateWrapper|Template|null $result): void {
-            $marko = array_pop(self::$loads);
-            // A wrapper or invalidation key may bypass lookup entirely. Respect
-            // the template Twig already selected instead of querying the loader.
-            if ($marko === null || $result === null) {
+            $selection = array_pop(self::$loads);
+            if ($result === null) {
                 return;
             }
-            $template = $result instanceof TemplateWrapper ? $result->unwrap($caller) : $result;
-            self::$origins[$template] ??= $marko;
-            if (self::$origins[$template] === $marko) {
-                unset(self::$aliases[$template]);
-            } else {
-                self::$aliases[$template] = $marko;
-            }
-        };
-        $changed = static function (Environment $engine): void {
-            // A temporary preview must not change subsequent direct calls to
-            // a saved wrapper. Other environments retain their own selection.
-            foreach (self::$aliases as $template => $_) {
-                if ($template->isOwnedBy($engine)) {
-                    unset(self::$aliases[$template]);
-                }
+            if ($caller instanceof Template && isset($params[2]) && $params[0] === $caller->getTemplateName()) {
+                // Twig loads an embed by index from its enclosing compiled file.
+                TwigExecution::of($result)->inheritFrom(TwigExecution::of($caller));
+            } elseif ($selection !== null) {
+                $template = $result instanceof TemplateWrapper ? $result->unwrap($caller) : $result;
+                TwigExecution::of($template)->select(...$selection);
             }
         };
 
@@ -82,19 +66,10 @@ final class TwigLoaderHooks
         if (!function_exists('OpenTelemetry\\Instrumentation\\hook')
             || !hook(Environment::class, 'load', $enter, $leave)
             || !hook(Template::class, 'load', $enter, $leave)
-            || !hook(Environment::class, 'setLoader', post: $changed)
             || !hook(LoaderInterface::class, 'getCacheKey', post: $resolved)
             || !hook(LoaderInterface::class, 'getSourceContext', post: $resolved)
             || !hook(Environment::class, 'compileSource', $compile)) {
             throw new RuntimeException('Twig coverage requires the OpenTelemetry hook extension. Rebuild the web image.');
         }
-    }
-
-    public static function hit(Template $template, string $path, int $line): true
-    {
-        if (self::$aliases[$template] ?? self::$origins[$template] ?? false) {
-            Coverage::hit($path, $line);
-        }
-        return true;
     }
 }

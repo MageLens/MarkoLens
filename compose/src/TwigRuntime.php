@@ -109,6 +109,16 @@ final class TwigRuntime implements NodeVisitorInterface
         if ($this->path === null) {
             return $node;
         }
+        if ($node instanceof ModuleNode) {
+            // These Twig extension points bracket the body and its parent display.
+            $node->setNode('display_start', new Nodes([
+                new TwigDisplayBoundary([], ['enter' => true]), $node->getNode('display_start'),
+            ]));
+            $node->setNode('display_end', new Nodes([
+                $node->getNode('display_end'), new TwigDisplayBoundary([], ['enter' => false]),
+            ]));
+            return $node;
+        }
         if ($node->hasAttribute('markolens_include_line')) {
             return new TwigProbe(['expression' => $node], ['path' => $this->path], $node->getAttribute('markolens_include_line'));
         }
@@ -131,12 +141,27 @@ final class TwigRuntime implements NodeVisitorInterface
 }
 
 #[YieldReady]
+final class TwigDisplayBoundary extends Node
+{
+    public function compile(Compiler $compiler): void
+    {
+        if ($this->getAttribute('enter')) {
+            $compiler->write("\\MarkoLens\\TwigExecution::of(\$this)->enter(\$this->env);\n", "try {\n")->indent();
+        } else {
+            $compiler->outdent()->write("} finally {\n")->indent()
+                ->write("\\MarkoLens\\TwigExecution::of(\$this)->leave();\n")
+                ->outdent()->write("}\n");
+        }
+    }
+}
+
+#[YieldReady]
 final class TwigProbe extends AbstractExpression
 {
     public function compile(Compiler $compiler): void
     {
         $line = $this->getTemplateLine();
-        $hit = '\\MarkoLens\\TwigLoaderHooks::hit($this, ' . var_export($this->getAttribute('path'), true) . ', ' . $line . ')';
+        $hit = '\\MarkoLens\\TwigExecution::of($this)->hit($this->env, ' . var_export($this->getAttribute('path'), true) . ', ' . $line . ')';
         if ($this->hasNode('expression')) {
             // The probe always returns true. Preserve the expression's value and evaluation order.
             $compiler->raw("($hit ? (")->subcompile($this->getNode('expression'))->raw(') : null)');

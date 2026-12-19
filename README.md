@@ -24,7 +24,7 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-The controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name. Fifteen scenarios check how Marko shares engines, views and loaders.
+Twenty-one scenarios check how Marko shares engines, views and loaders. In the catalog page scenarios the controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name.
 
 - `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. The controller checks that it still has the original `ChainLoader`, inspects the nested chain and adds a loader that includes the partial. An email shadows `catalog::unused` in the chain, so the original Marko template must stay uncovered.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
@@ -35,10 +35,13 @@ The controller resolves an engine to render a partial. In Twig, a named or anony
 - `email-lines.twig` and `email-same.twig` use a second resolver with a `.email.twig` suffix. Its `catalog::unused` hits line 1 or line 6 of `unused.email.twig`, respectively. The second case uses a wrapper saved during boot. Line 6 of `unused.twig` stays uncovered in both runs.
 - `repository.twig` resolves `catalog::footer` through a repository containing only `original/catalog` before rendering the ordinary page. The extra hits belong to the original module's footer. A final request only renders the ordinary page.
 - `marko-first.twig` and `filesystem-first.twig` load the same footer with identical cache keys in opposite orders. Tests compare `_self`, `TemplateWrapper::getTemplateName()`, the complete HTML and exact line counts across fresh and cached requests.
+- `embed.twig` takes opposite branches in an embedded block. The two requests must produce 2, 2, 1 and 1 hits on lines 1, 3, 4 and 6 of `index.twig`. The overridden parent block stays uncovered. `nested-embed.twig` adds a second embed containing another embed and renders the panel both in the page and through `renderBlock()`. Filesystem and inline previews repeat the output without adding hits.
+- `inline-marko-first.twig` and `inline-filesystem-first.twig` call `template_from_string()` while rendering the footer through both loaders. After two requests, only the Marko renders count, with 6, 2 and 4 hits on the three footer lines in either order.
+- `inline-before.twig` and `inline-after.twig` create an inline template before or after saving a Marko wrapper for inclusion in the page. A third request catches an inline syntax error and checks that Twig restored the original loader. Both orders must return identical HTML and cover 27 of 36 lines.
 
 Each Latte scenario renders the same partial twice on one engine, once through Marko and once through a filesystem loader. The `.html.latte` scenario renders through Marko first. The others render through the filesystem first. In either order the report must show one hit per request.
 
-The second request also renders an unrelated filesystem email. Every request must count toward coverage and the email must stay out of the report.
+The second request in each catalog page scenario also renders an unrelated filesystem email. Every request must count toward coverage and the email must stay out of the report.
 
 The `.restored.twig` scenario also exercises a new theme-first `ChainLoader`, debug mode, changes to strict variables, boot ending on a filesystem-only chain and cache invalidation before the boot render. A template served by the theme must leave the corresponding Marko file uncovered.
 
