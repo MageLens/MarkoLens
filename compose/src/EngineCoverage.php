@@ -25,6 +25,16 @@ final class EngineCoverage
     public readonly string $engineClass;
     private readonly string $viewClass;
 
+    public function __construct()
+    {
+        // A module manifest can use Latte before Marko calls configure().
+        // OpenTelemetry must observe these methods from their first call.
+        if (class_exists(Engine::class)) {
+            require_once __DIR__ . '/LatteCoverage.php';
+            LatteCoverage::register();
+        }
+    }
+
     public function configure(Container $container): void
     {
         $modules = array_column($container->get(ModuleRepositoryInterface::class)->all(), 'name');
@@ -37,11 +47,7 @@ final class EngineCoverage
             require_once __DIR__ . '/TwigLoaderHooks.php';
             require_once __DIR__ . '/TwigRuntime.php';
             TwigLoaderHooks::register();
-            return;
         }
-        // Register before a boot callback can warm Latte's template classes.
-        require_once __DIR__ . '/LatteCoverage.php';
-        LatteCoverage::register();
     }
 
     // View factories can configure their own engine without resolving it as a service.
