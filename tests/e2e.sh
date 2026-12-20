@@ -32,7 +32,7 @@ cp -R compose "$work/"
 if [[ $(uname -s) == Linux ]]; then
     source compose/demo/chrome.sh
     docker build --target core --output "type=local,dest=$work/core" compose/report
-    bash "$work/core/browser-runner/v1/install-chrome.sh" "$work/chrome"
+    bash "$work/core/browser-runner/install-chrome.sh" "$work/chrome"
     export CHROME_FOR_TESTING="$work/chrome/chrome"
 fi
 mkdir "$work/report"

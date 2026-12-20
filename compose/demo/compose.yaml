@@ -14,7 +14,7 @@ services:
     init: true
     build:
       context: ${MARKO_RUNNER_CONTEXT:?Missing runner context}
-      dockerfile: .runtime/core/browser-runner/v1/Dockerfile
+      dockerfile: .runtime/core/browser-runner/Dockerfile
       target: ${MARKO_RUNNER:?Missing browser runner}
       additional_contexts:
         marko-base: service:runner-base

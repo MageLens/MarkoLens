@@ -87,7 +87,7 @@ function assemble (input, output, revision) {
     const samples = fs.readFileSync(path.join(__dirname, '../../compose/demo/samples.commit'), 'utf8').trim();
     assert.match(samples, /^[0-9a-f]{40}$/);
     const reportRequire = require('node:module').createRequire(path.resolve(__dirname, '../../compose/report/package.json'));
-    const { verifyRegressions } = reportRequire('@magelens/core/browser-runner/v1');
+    const { verifyRegressions } = reportRequire('@magelens/core/browser-runner');
     const sections = [];
     let shared;
     for (const [engine, label] of Object.entries(engines)) {
