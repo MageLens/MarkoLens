@@ -44,5 +44,5 @@ jobs:
           tools: composer:v2
           coverage: none
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install-deps chromium
       - run: npm test

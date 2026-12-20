@@ -29,6 +29,12 @@ cp -R compose "$work/"
     assert.equal(config.services.report.network_mode, "none");
 ' "$work/compose"
 "${compose[@]}" build web report
+if [[ $(uname -s) == Linux ]]; then
+    source compose/demo/chrome.sh
+    docker build --target core --output "type=local,dest=$work/core" compose/report
+    bash "$work/core/browser-runner/v1/install-chrome.sh" "$work/chrome"
+    export CHROME_FOR_TESTING="$work/chrome/chrome"
+fi
 mkdir "$work/report"
 echo 'Keep this file' > "$work/report/notes.txt"
 

@@ -6,7 +6,9 @@
 set -euo pipefail
 
 output=${1:-coverage}
-compose=(docker compose -f "$(dirname "$0")/../compose.yaml")
+root=$(dirname "$0")/..
+compose=(docker compose -f "$root/compose.yaml")
+if [[ -n ${MARKO_RUNNER_CONTEXT:-} ]]; then compose+=(-f "$root/demo/compose.yaml"); fi
 mkdir -p -- "$output"
 output=$(cd -- "$output" && pwd -P)
 stage=$(mktemp -d "$output/.markolens.XXXXXXXX")

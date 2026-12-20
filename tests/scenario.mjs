@@ -140,9 +140,10 @@ function checkIndex(index, details, expectedTotals, footer = { 1: 0, 2: 0, 3: 0 
     assert.deepEqual(totals, expectedTotals);
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_FOR_TESTING });
 
 try {
+    if (process.env.CHROME_FOR_TESTING) assert.equal(browser.version(), process.env.CHROME_VERSION);
     const page = await browser.newPage();
     let footerRenders = 0;
     let alternateRenders = 0;

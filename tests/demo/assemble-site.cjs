@@ -86,6 +86,8 @@ function assemble (input, output, revision) {
     assert.match(revision, /^[0-9a-f]{40}$/);
     const samples = fs.readFileSync(path.join(__dirname, '../../compose/demo/samples.commit'), 'utf8').trim();
     assert.match(samples, /^[0-9a-f]{40}$/);
+    const reportRequire = require('node:module').createRequire(path.resolve(__dirname, '../../compose/report/package.json'));
+    const { verifyRegressions } = reportRequire('@magelens/core/browser-runner/v1');
     const sections = [];
     let shared;
     for (const [engine, label] of Object.entries(engines)) {
@@ -94,6 +96,9 @@ function assemble (input, output, revision) {
         for (const [runner, title] of Object.entries(runners)) {
             const name = `${engine}-${runner}`;
             const directory = path.join(input, name);
+            if (runner === 'cypress') {
+                verifyRegressions(JSON.parse(fs.readFileSync(path.join(directory, 'cypress-runner-results.json'), 'utf8')));
+            }
             const summary = verifyReport(directory, engine);
             if (baseline) assert.deepEqual(summary, baseline, `Runner coverage differs for ${engine}`);
             baseline = summary;

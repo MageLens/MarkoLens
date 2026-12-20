@@ -19,6 +19,8 @@ Use Bash, Git, tar and Docker Compose v2. From this directory, choose a command.
 
 The installer fetches the [pinned sample tests](demo/samples.commit), installs Marko Admin Panel 0.18.0 and runs four tests in Chrome for Testing. It uses a temporary application and SQLite database, even if `MARKO_APP` points to your project. The containers and database are removed after the run.
 
+Both runners use the [pinned Chrome for Testing](demo/chrome.sh). The first Cypress build compiles the patched runner from source. Each Cypress run checks eleven browser regressions and writes the results and build details to `coverage/cypress-runner-results.json`.
+
 Open `coverage/index.html`. Follow a sign-in through `LoginController.php`, the dashboard template and the sample widget in `public/drafts.js`. The filter runs twice. The message for an empty result stays uncovered.
 
 Run `./bin/run-coverage` to reuse your local tests and last successful selection. To reinstall, move any edited suite in `.runtime/<commit>/Test/` aside first. Save a copy of `coverage/` before switching if you want to compare runs.

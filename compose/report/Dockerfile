@@ -7,7 +7,7 @@ WORKDIR /tools
 
 FROM runtime AS tools
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+RUN npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 
 FROM scratch AS core
 COPY --from=tools /tools/node_modules/@magelens/core/ /

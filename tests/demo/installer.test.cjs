@@ -30,6 +30,16 @@ function project (t) {
     };
 }
 
+test('the demo locks the Cypress CLI to the peer declared by the same Core archive as the report', () => {
+    const manifest = require('../../compose/report/package.json');
+    const { packages } = require('../../compose/report/package-lock.json');
+    const core = packages['node_modules/@magelens/core'];
+    assert.equal(core.resolved, manifest.dependencies['@magelens/core']);
+    assert.match(core.integrity, /^sha512-/);
+    assert.equal(manifest.devDependencies.cypress, core.peerDependencies.cypress);
+    assert.equal(packages['node_modules/cypress'].version, core.peerDependencies.cypress);
+});
+
 test('ordinary installation never downloads samples or builds a browser', t => {
     const p = project(t);
     const result = p.run([]);
