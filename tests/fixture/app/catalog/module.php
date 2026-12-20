@@ -167,6 +167,11 @@ return [
                     if (isset($_GET['cached'])) {
                         throw new LogicException("Expected a cached template for $name");
                     }
+                    if ($name === 'catalog::index') {
+                        // Inspect the AST without generating PHP from it.
+                        $node = $this->parse($this->getLoader()->getContent($name));
+                        $this->applyPasses($node);
+                    }
                     return parent::compile($name);
                 }
             };

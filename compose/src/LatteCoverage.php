@@ -19,28 +19,35 @@ use Latte\Essential\Nodes\{
 use Latte\Extension;
 use Marko\View\Latte\ModuleLoader;
 use RuntimeException;
+use WeakMap;
 
 use function OpenTelemetry\Instrumentation\hook;
 
 final class LatteLineMap
 {
-    public ?string $path = null;
-
     /** @var array<int, int> */
     public array $lines = [];
+
+    public function __construct(public readonly string $path) {}
 }
 
 final class LatteInventory
 {
-    /** @var array<string, LatteLineMap> Maps keyed by the PHP returned by each completed compile. */
+    /** @var WeakMap<TemplateNode, LatteLineMap> */
+    public readonly WeakMap $nodes;
+
+    /** @var array<string, LatteLineMap> Maps keyed by the PHP generated from each tree. */
     public array $maps = [];
 
-    public function __construct(public readonly Engine $engine, public readonly string $name) {}
+    public function __construct(public readonly Engine $engine, public readonly string $name)
+    {
+        $this->nodes = new WeakMap();
+    }
 }
 
 final class LatteCoverage extends Extension
 {
-    /** @var list<array{loader: ?ModuleLoader, name: string, file?: string, map: ?LatteLineMap}> */
+    /** @var list<array{loader: ?ModuleLoader, name: string, file?: string}> */
     private static array $compiling = [];
     private static ?LatteInventory $inventory = null;
 
@@ -50,8 +57,7 @@ final class LatteCoverage extends Extension
         $previous = self::$inventory;
         self::$inventory = new LatteInventory($engine, $name);
         try {
-            // Both the override and parent::compile() trigger hooks. Only the
-            // returned PHP identifies which compile the override used.
+            // A recursive compile can generate other PHP for this same name.
             $php = $engine->compile($name);
             $map = self::$inventory->maps[$php] ?? null;
         } finally {
@@ -76,18 +82,21 @@ final class LatteCoverage extends Extension
         $begin = static function (Engine $engine, array $params): void {
             self::prepare($engine);
             $loader = $engine->getLoader();
-            $inventory = self::$inventory;
             self::$compiling[] = [
                 'loader' => $loader instanceof ModuleLoader ? $loader : null,
                 'name' => $params[0],
-                'map' => $inventory?->engine === $engine && $inventory->name === $params[0]
-                    ? new LatteLineMap() : null,
             ];
         };
-        $end = static function (Engine $engine, array $params, ?string $php): void {
-            $map = array_pop(self::$compiling)['map'];
-            if ($php !== null && $map?->path !== null) {
-                self::$inventory->maps[$php] = $map;
+        $end = static function (): void {
+            array_pop(self::$compiling);
+        };
+        // An override can run passes just to inspect a tree before delegating.
+        // Only generate() tells us which tree produced the returned PHP.
+        $generated = static function (Engine $engine, array $params, ?string $php): void {
+            $inventory = self::$inventory;
+            if ($php !== null && $inventory?->engine === $engine && $inventory->name === $params[1]
+                && isset($inventory->nodes[$params[0]])) {
+                $inventory->maps[$php] = $inventory->nodes[$params[0]];
             }
         };
         // Observe the resolver call made by getContent(). Cache IDs may be opaque.
@@ -101,6 +110,7 @@ final class LatteCoverage extends Extension
         if (!function_exists('OpenTelemetry\\Instrumentation\\hook')
             || !hook(Engine::class, 'generateTemplateHash', pre: self::prepare(...), post: $cache)
             || !hook(Engine::class, 'compile', pre: $begin, post: $end)
+            || !hook(Engine::class, 'generate', post: $generated)
             || !hook(ModuleLoader::class, 'resolvePath', post: $resolved)) {
             throw new RuntimeException('Latte coverage requires the OpenTelemetry hook extension. Rebuild the web image.');
         }
@@ -125,9 +135,11 @@ final class LatteCoverage extends Extension
             }
             $path = Coverage::projectPath($source['file'] ?? '')
                 ?? throw new RuntimeException("Cannot identify a project template: {$source['name']}");
-            $map = $source['map'];
-            if ($map !== null) {
-                $map->path = $path;
+            $map = null;
+            $inventory = self::$inventory;
+            if ($inventory?->name === $source['name']) {
+                $map = new LatteLineMap($path);
+                $inventory->nodes[$template] = $map;
             }
             $literal = var_export($path, true);
             (new NodeTraverser())->traverse($template, leave: static function (Node $node) use ($literal, $map): Node {

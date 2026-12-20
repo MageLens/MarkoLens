@@ -19,6 +19,14 @@ $engine = new class extends Engine {
 
     public function compile(string $name): string
     {
+        if ($name === 'catalog::footer' || $name === 'catalog::unused') {
+            $node = $this->parse($this->getLoader()->getContent($name));
+            $this->applyPasses($node);
+            // Only the unused template generates PHP from the inspected tree.
+            return $name === 'catalog::unused'
+                ? $this->generate($node, $name)
+                : parent::compile('original/catalog::footer');
+        }
         if ($this->nested) {
             return parent::compile($name);
         }
@@ -46,16 +54,21 @@ $engine = new class extends Engine {
 };
 $engine->setLoader(new ModuleLoader($app->container->get(TemplateResolverInterface::class)));
 
-$path = 'app/catalog/resources/views/partial.latte';
-try {
-    LatteCoverage::linesFor($engine, 'catalog::unused', $path);
-    throw new LogicException('Inventory accepted a different source');
-} catch (RuntimeException $error) {
-    if (!str_contains($error->getMessage(), 'different source for catalog::unused')) {
-        throw $error;
+$views = 'app/catalog/resources/views';
+foreach (['catalog::unused' => 'partial.latte', 'catalog::footer' => 'footer.latte'] as $name => $file) {
+    try {
+        LatteCoverage::linesFor($engine, $name, "$views/$file");
+        throw new LogicException("Inventory accepted a different source for $name");
+    } catch (RuntimeException $error) {
+        if (!str_contains($error->getMessage(), "different source for $name")) {
+            throw $error;
+        }
     }
 }
-if (LatteCoverage::linesFor($engine, 'catalog::partial', $path) !== [1 => 0]) {
+if (LatteCoverage::linesFor($engine, 'catalog::partial', "$views/partial.latte") !== [1 => 0]) {
     throw new LogicException('Inventory included lines from the discarded compile');
+}
+if (LatteCoverage::linesFor($engine, 'catalog::unused', "$views/unused.latte") !== [6 => 0]) {
+    throw new LogicException('Inventory lost the tree generated directly by the override');
 }
 $app->shutdown();
