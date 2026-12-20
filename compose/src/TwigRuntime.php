@@ -79,6 +79,11 @@ final class TwigRuntime implements NodeVisitorInterface
         if ($this->path === null) {
             return $node;
         }
+        // Twig can revisit a shared argument list under ??. Revisit the
+        // original call so leaveNode replaces its probe instead of nesting it.
+        if ($node instanceof TwigProbe && $node->hasAttribute('include')) {
+            return $node->getNode('expression');
+        }
         if ($node instanceof IfNode) {
             // Twig alternates condition and body nodes. A probe inside the condition
             // runs even when it is false, but only if execution reaches that test.
@@ -139,7 +144,8 @@ final class TwigRuntime implements NodeVisitorInterface
             return $node;
         }
         if ($node->hasAttribute('markolens_include_line')) {
-            return new TwigProbe(['expression' => $node], ['path' => $this->path], $node->getAttribute('markolens_include_line'));
+            return new TwigProbe(['expression' => $node], ['path' => $this->path, 'include' => true],
+                $node->getAttribute('markolens_include_line'));
         }
         if ($node instanceof SetNode && $node->getNode('values')->hasAttribute('markolens_print_line')) {
             $line = $node->getNode('values')->getAttribute('markolens_print_line');
@@ -168,7 +174,7 @@ final class TwigImport extends Node
         $assignment = $import->getNode('var');
         $alias = $assignment->getNode('var')->getName($compiler);
         $compiler->write('\\MarkoLens\\TwigExecution::of($this)->importing(')->string($alias)
-            ->raw(', ')->repr($assignment->getAttribute('global'))->raw(");\n")
+            ->raw(', ')->repr($assignment->getAttribute('global'))->raw(', $this->env);' . "\n")
             ->write("try {\n")->indent()->subcompile($import)->outdent()
             ->write("} finally {\n")->indent()
             ->write("\\MarkoLens\\TwigExecution::of(\$this)->importing(null);\n")

@@ -48,9 +48,10 @@ final class TwigExecution
         $this->latest = $this->selections[$loader] = $marko;
     }
 
-    public function importing(?string $alias, bool $global = false): void
+    public function importing(?string $alias, bool $global = false, ?Environment $engine = null): void
     {
         $this->scope->importing = $alias;
+        $this->scope->importEngine = $engine;
         $this->scope->global = $global;
         if ($alias !== null) {
             // An import of _self can shadow a previous alias without a load.
@@ -59,6 +60,11 @@ final class TwigExecution
                 unset($this->imports[$alias]);
             }
         }
+    }
+
+    public function importEngine(): ?Environment
+    {
+        return $this->scope->importEngine;
     }
 
     /** @param array{LoaderInterface, bool}|null $selection */
@@ -74,7 +80,9 @@ final class TwigExecution
         if ($selection !== null && $target->latest === null) {
             $target->select(...$selection);
         }
-        $marko = $selection[1] ?? $target->scope->marko ?? $target->latest ?? false;
+        // A saved wrapper bypasses resolution. Use the same execution and
+        // loader evidence as a display, even after a filesystem preview.
+        $marko = $selection[1] ?? $target->current($this->scope->importEngine);
         $this->scope->imports[$alias] = [$target, $marko];
         if ($this->scope->global) {
             $this->imports[$alias] = [$target, $marko];
@@ -117,9 +125,10 @@ final class TwigExecution
         return null;
     }
 
-    private function current(Environment $engine): bool
+    private function current(?Environment $engine): bool
     {
-        return $this->scope->marko ?? $this->selected($engine->getLoader()) ?? $this->latest ?? false;
+        return $this->scope->marko ?? $this->enclosing?->current($engine)
+            ?? ($engine ? $this->selected($engine->getLoader()) : null) ?? $this->latest ?? false;
     }
 
     public function enter(Environment $engine): void
@@ -157,6 +166,7 @@ final class TwigExecution
 final class TwigScope
 {
     public ?string $importing = null;
+    public ?Environment $importEngine = null;
     public bool $global = false;
 
     /** @param array<string, array{TwigExecution, bool}> $imports */
