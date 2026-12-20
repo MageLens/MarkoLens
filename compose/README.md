@@ -16,7 +16,6 @@ The initial release covers **Marko 0.18.0 on PHP 8.6.0** with one standard Marko
 
 These specialized Latte configurations are tracked separately.
 
-- **Overridden `Engine::compile()`** [#2](https://github.com/MageLens/MarkoLens/issues/2). Calling `parent::compile()` can cause inventory to observe both calls and reject the source path. For a pass-through override, use the standard Latte engine.
 - **Non-cloneable engines** [#3](https://github.com/MageLens/MarkoLens/issues/3). A private or protected `__clone()` prevents inventory from copying the configured engine and stops startup. The standard cloneable Latte engine works.
 - **Preprocessing in `ModuleLoader::getContent()`** [#4](https://github.com/MageLens/MarkoLens/issues/4). Inventory uses the standard module loader. If preprocessing shifts executable lines, requests can return HTTP 200 while export fails with `Unexpected template hit`. For a static change such as adding a leading line, save the transformed template on disk and use the standard loader. No workaround was verified for request-dependent transformations.
 
@@ -48,6 +47,8 @@ MarkoLens installs its Latte compiler pass before the first Marko cache lookup o
 Latte keeps the application's cache directory, auto-refresh setting and choice to disable disk caching. If two resolvers use the same cache ID for different files in separate requests, keep their cache directories separate. Within one PHP request Latte can reuse an already loaded class, so different templates need distinct cache IDs.
 
 For inventory, MarkoLens copies the configured Latte engine and installs a module loader using the default Marko resolver on that copy. The shared engine keeps its original loader. Each inventory compile collects only its own executable lines and verifies the resolved source path. Templates compiled by an extension during that compile get their own inventory entries when the resolver lists them.
+
+Latte subclasses can override `compile($name)` and return the PHP from `parent::compile($name)` unchanged. Inventory selects the line map for the returned PHP, even if the override also compiles the same template recursively. Overrides that rewrite the generated PHP are outside the tested configuration.
 
 Twig keeps the application's loaders and their order. Controllers can inspect a `ChainLoader`, add loaders or build a new chain around a saved Marko loader after boot. MarkoLens observes which loader supplies a cache key or source during each load. When an earlier theme loader serves a template, the corresponding Marko file stays uncovered.
 

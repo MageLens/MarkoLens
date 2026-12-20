@@ -30,22 +30,34 @@ final class LatteLineMap
     public array $lines = [];
 }
 
+final class LatteInventory
+{
+    /** @var array<string, LatteLineMap> Maps keyed by the PHP returned by each completed compile. */
+    public array $maps = [];
+
+    public function __construct(public readonly Engine $engine, public readonly string $name) {}
+}
+
 final class LatteCoverage extends Extension
 {
     /** @var list<array{loader: ?ModuleLoader, name: string, file?: string, map: ?LatteLineMap}> */
     private static array $compiling = [];
-    private static ?LatteLineMap $nextMap = null;
+    private static ?LatteInventory $inventory = null;
 
     /** @return array<int, int> */
     public static function linesFor(Engine $engine, string $name, string $path): array
     {
-        $map = self::$nextMap = new LatteLineMap();
+        $previous = self::$inventory;
+        self::$inventory = new LatteInventory($engine, $name);
         try {
-            $engine->compile($name);
+            // Both the override and parent::compile() trigger hooks. Only the
+            // returned PHP identifies which compile the override used.
+            $php = $engine->compile($name);
+            $map = self::$inventory->maps[$php] ?? null;
         } finally {
-            self::$nextMap = null;
+            self::$inventory = $previous;
         }
-        if ($map->path !== $path) {
+        if ($map?->path !== $path) {
             throw new RuntimeException("Latte compiled a different source for $name than the inventoried file $path");
         }
         ksort($map->lines);
@@ -62,18 +74,21 @@ final class LatteCoverage extends Extension
         // A compiler pass has no template name. A nested compile needs its
         // own frame even if it uses the same engine, loader and name.
         $begin = static function (Engine $engine, array $params): void {
-            $map = self::$nextMap;
-            self::$nextMap = null;
             self::prepare($engine);
             $loader = $engine->getLoader();
+            $inventory = self::$inventory;
             self::$compiling[] = [
                 'loader' => $loader instanceof ModuleLoader ? $loader : null,
                 'name' => $params[0],
-                'map' => $map,
+                'map' => $inventory?->engine === $engine && $inventory->name === $params[0]
+                    ? new LatteLineMap() : null,
             ];
         };
-        $end = static function (): void {
-            array_pop(self::$compiling);
+        $end = static function (Engine $engine, array $params, ?string $php): void {
+            $map = array_pop(self::$compiling)['map'];
+            if ($php !== null && $map?->path !== null) {
+                self::$inventory->maps[$php] = $map;
+            }
         };
         // Observe the resolver call made by getContent(). Cache IDs may be opaque.
         $resolved = static function (ModuleLoader $loader, array $params, ?string $file): void {
