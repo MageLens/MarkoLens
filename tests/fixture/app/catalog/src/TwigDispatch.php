@@ -1,0 +1,118 @@
+<?php
+/*
+ * Copyright (c)  MageLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
+
+declare(strict_types=1);
+
+namespace App\Catalog;
+
+use LogicException;
+use Marko\Routing\Http\Response;
+use Twig\Environment;
+use Twig\Error\RuntimeError;
+use Twig\Loader\{ArrayLoader, ChainLoader, FilesystemLoader, LoaderInterface};
+use Twig\TemplateWrapper;
+use Twig\TwigFunction;
+
+final class TwigDispatch
+{
+    public static function page(Environment $twig, string $scenario): Response
+    {
+        $marko = $twig->getLoader();
+        $path = $marko->getCacheKey('catalog::index');
+        $distinct = isset($_GET['distinct']);
+        $files = new FilesystemLoader(dirname($path), $distinct ? dirname(__DIR__, 3) : dirname(__DIR__, 3) . '/public');
+        if (($files->getCacheKey('index.twig') === $path) === $distinct) {
+            throw new LogicException('Unexpected filesystem cache key');
+        }
+
+        $reverse = str_ends_with($scenario, '-filesystem.twig');
+        $outer = $reverse ? 'index.twig' : 'catalog::index';
+        $inner = $reverse ? 'catalog::index' : 'index.twig';
+        if (str_starts_with($scenario, 'block-')) {
+            $twig->setLoader($reverse ? $files : $marko);
+            $loader = $reverse ? $marko : $files;
+            $preview = static function (array $context, string $block) use ($twig, $loader, $inner): string {
+                $saved = $twig->getLoader();
+                try {
+                    $twig->setLoader($loader);
+                    return $twig->load($inner)->renderBlock($block, ['shop' => $context['shop']]);
+                } finally {
+                    $twig->setLoader($saved);
+                }
+            };
+            $twig->addFunction(new TwigFunction('preview_block', $preview, ['needs_context' => true, 'is_safe' => ['html']]));
+        } else {
+            $twig->setLoader(new ChainLoader([$files, $marko]));
+        }
+
+        $loader = $twig->getLoader();
+        $page = $twig->load($outer);
+        $data = ['title' => 'Market', 'available' => true, 'shop' => 'Preview'];
+        if (isset($_GET['error'])) {
+            // Throw inside the nested print, then render the same object again.
+            $broken = new class implements \Stringable {
+                public function __toString(): string
+                {
+                    throw new RuntimeError('Preview failed');
+                }
+            };
+            try {
+                $page->render(['shop' => $broken] + $data);
+                throw new LogicException('Expected a nested render failure');
+            } catch (RuntimeError $error) {
+                if ($error->getRawMessage() !== 'Preview failed' || $twig->getLoader() !== $loader) {
+                    throw $error;
+                }
+            }
+        }
+        $html = $twig->render($outer, $data);
+        if ($twig->getLoader() !== $loader || $page->getTemplateName() !== $outer) {
+            throw new LogicException('The outer loader or template identity changed');
+        }
+        $twig->setLoader($reverse ? $marko : $files);
+        if (($twig->load($inner) === $page) === $distinct) {
+            throw new LogicException('Unexpected template reuse');
+        }
+        return Response::html($html);
+    }
+
+    public static function footer(Environment $twig, LoaderInterface $original, array $data, string $preview): TemplateWrapper
+    {
+        $variant = $_GET['chain'] ?? 'single';
+        $theme = new ArrayLoader(['catalog::footer' => 'Theme footer']);
+        $chain = match ($variant) {
+            'plain' => $original,
+            'theme' => new ChainLoader([new FilesystemLoader(dirname(__DIR__, 3) . '/email'), $original]),
+            'nested' => new ChainLoader([new ChainLoader([$original])]),
+            'override' => new ChainLoader([$theme, $original]),
+            default => new ChainLoader([$original]),
+        };
+        if ($variant === 'before') {
+            $twig->setLoader($chain);
+        }
+        $saved = $twig->load('catalog::footer');
+        $twig->setLoader($chain);
+        if ($variant === 'override' && $twig->render('catalog::footer') !== 'Theme footer') {
+            throw new LogicException('Expected the theme to win a new lookup');
+        }
+        if ($variant === 'temporary') {
+            $file = $original->getCacheKey('catalog::footer');
+            try {
+                $twig->setLoader(new FilesystemLoader(dirname($file), dirname(__DIR__, 3) . '/public'));
+                if ($twig->render(basename($file), $data) !== $preview) {
+                    throw new LogicException('Temporary preview changed');
+                }
+            } finally {
+                $twig->setLoader($chain);
+            }
+        }
+        if ($twig->getLoader() !== $chain || (isset($_GET['direct']) && $saved->render($data) !== $preview)) {
+            throw new LogicException('The saved wrapper or its loader changed');
+        }
+        return $saved;
+    }
+}

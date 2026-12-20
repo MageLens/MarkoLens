@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Controller;
 
+use App\Catalog\TwigDispatch;
 use Latte\Engine;
 use Latte\Loaders\FileLoader;
 use Marko\Config\ConfigRepositoryInterface;
@@ -31,6 +32,9 @@ final class CatalogController
     public function index(): Response
     {
         $config = $this->container->get(ConfigRepositoryInterface::class);
+        if ($config->has('catalog.dispatch')) {
+            return TwigDispatch::page($this->container->get(Environment::class), $config->getString('catalog.dispatch'));
+        }
         if ($config->has('catalog.embeds')) {
             $data = ['available' => !isset($_GET['sold']), 'title' => 'Market', 'notice' => 'Sold out'];
             $response = $this->view->render('catalog::index', $data);
@@ -142,6 +146,9 @@ final class CatalogController
                 $identity .= '|' . $page->load('catalog::footer')->getTemplateName();
             } elseif (trim($html) !== '<footer>Preview</footer>') {
                 throw new \LogicException('Unexpected footer preview');
+            }
+            if ($config->has('catalog.wrapper')) {
+                $saved = TwigDispatch::footer($page, $original, $data, $html);
             }
             if ($config->has('catalog.inline_order')) {
                 $after = $config->getString('catalog.inline_order') === 'inline-after.twig';

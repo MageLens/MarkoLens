@@ -34,7 +34,9 @@ echo 'Keep this file' > "$work/report/notes.txt"
 
 for scenario in twig latte html.twig html.latte transient.twig factory.twig factory.latte restored.twig restored.latte retained.twig \
     email-lines.twig email-same.twig repository.twig marko-first.twig filesystem-first.twig \
-    embed.twig nested-embed.twig inline-marko-first.twig inline-filesystem-first.twig inline-before.twig inline-after.twig; do
+    embed.twig nested-embed.twig inline-marko-first.twig inline-filesystem-first.twig inline-before.twig inline-after.twig \
+    block-marko.twig block-filesystem.twig macro-marko.twig macro-filesystem.twig macro-owner.twig \
+    wrapper-filesystem.twig wrapper-marko.twig; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -42,7 +44,46 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
     views="$work/fixture/app/catalog/resources/views"
-    if [[ $scenario == *embed.twig ]]; then
+    if [[ $scenario == block-* || $scenario == macro-* ]]; then
+        extension=twig
+        queries=('' '?cached=1' '?distinct=1' '?distinct=1&cached=1' '?error=1' '?again=1')
+        echo "<?php return ['dispatch' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        if [[ $scenario == block-* ]]; then
+            cat > "$views/index.twig" <<'TWIG'
+{% if not available %}
+{% block detail %}
+<small>{{ shop }}</small>
+{% endblock %}
+{% endif %}
+{{ preview_block('detail') }}
+<h1>{{ title }}</h1>
+TWIG
+        else
+            import=index.twig
+            if [[ $scenario == macro-filesystem.twig ]]; then import=catalog::index; fi
+            cat > "$views/index.twig" <<TWIG
+{% macro card(shop) %}
+<small>{{ shop }}</small>
+{% endmacro %}
+{% import '$import' as preview %}
+{{ preview.card(shop) }}
+<h1>{{ title }}</h1>
+TWIG
+            if [[ $scenario == macro-owner.twig ]]; then
+                cat >> "$views/index.twig" <<'TWIG'
+{% block owner %}{{ title }}{% endblock %}
+{% macro label(title) %}{{ title }}{% endmacro %}
+{{ _self.label(title) }}
+TWIG
+            fi
+        fi
+    elif [[ $scenario == wrapper-* ]]; then
+        extension=twig
+        echo "<?php return ['restore_loader' => true, 'wrapper' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        queries+=('?chain=theme' '?chain=nested&direct=1' '?chain=before' '?chain=override&direct=1'
+            '?chain=temporary&direct=1' '?chain=plain')
+        sed "s/include('catalog::footer')/include(footer)/" tests/fixture/app/catalog/resources/views/index.twig > "$views/index.twig"
+    elif [[ $scenario == *embed.twig ]]; then
         extension=twig
         queries=('' '?sold=1')
         echo "<?php return ['embeds' => true];" > "$work/fixture/config/catalog.php"

@@ -109,8 +109,12 @@ return [
             if ($config->has('catalog.retain_footer') && $config->getBool('catalog.retain_footer')) {
                 $container->instance('catalog.footer', $engine->load('catalog::footer'));
             }
-            // Leave both identity cases cold until the HTTP server boots.
-            if (!$config->has('catalog.inline_order') && ($identity === ''
+            // Keep the first loader choice for the measured HTTP request.
+            if ($config->has('catalog.wrapper')) {
+                if (PHP_SAPI !== 'cli' && $config->getString('catalog.wrapper') === 'wrapper-marko.twig') {
+                    $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
+                }
+            } elseif (!$config->has('catalog.inline_order') && ($identity === ''
                 || (PHP_SAPI !== 'cli' && str_ends_with($identity, 'marko-first.twig')))) {
                 $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
             }

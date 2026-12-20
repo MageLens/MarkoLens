@@ -16,31 +16,53 @@ const repository = scenario === 'repository.twig';
 const identity = scenario.endsWith('-first.twig');
 const embeds = scenario.endsWith('embed.twig');
 const nested = scenario === 'nested-embed.twig';
-const expected = embeds ? { covered: nested ? 8 : 4, total: nested ? 29 : 25 } : twig
+const block = scenario.startsWith('block-');
+const dispatch = block || scenario.startsWith('macro-');
+const reverse = scenario.endsWith('-filesystem.twig');
+const owner = scenario === 'macro-owner.twig';
+const expected = dispatch ? { covered: reverse ? 1 : owner ? 5 : block ? 3 : 2, total: owner ? 28 : block ? 26 : 25 }
+    : embeds ? { covered: nested ? 8 : 4, total: nested ? 29 : 25 } : twig
     ? { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) }
     : { covered: 14, total: 20 };
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
 
+function checkDispatch(pageText, hits, failures) {
+    const text = pageText.trim().replace(/\s+/g, ' ');
+    assert.equal(text, '<small>Preview</small> <h1>Market</h1>' + (owner ? ' MarketMarket' : ''));
+    // A failed call reaches the nested print but never reaches the heading.
+    const calls = hits + failures;
+    const inner = reverse ? calls : 0;
+    const outer = reverse ? 0 : calls;
+    const title = reverse ? 0 : hits;
+    const index = block ? { 1: outer, 3: inner, 6: outer, 7: title } : { 2: inner, 5: outer, 6: title };
+    if (owner) Object.assign(index, { 7: hits, 8: hits, 9: hits });
+    checkIndex(index, { 2: 0, 4: 0 }, expected);
+}
+
 function checkEmbeds(pageText, hits) {
     const title = hits === 1 ? 'Market' : 'Sold out';
     assert.equal(pageText.trim().replace(/\s+/g, ' '), nested ? `${title} Market Sold out` : title);
-    execFileSync(report, [output], { stdio: 'inherit' });
-    const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
     const index = { 1: hits, 3: hits, 4: 1, 6: hits - 1 };
     // The panel runs once in the page and once through renderBlock().
     if (nested) Object.assign(index, { 11: 2 * hits, 13: 2 * hits, 15: 2 * hits, 18: 2 * hits });
     // The parent block is overridden in every render. Neither preview counts.
+    checkIndex(index, { 1: 0 }, { ...expected, covered: expected.covered - (2 - hits) });
+}
+
+function checkIndex(index, details, expectedTotals) {
+    execFileSync(report, [output], { stdio: 'inherit' });
+    const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
     assert.deepEqual(Object.fromEntries(Object.entries(files).map(([path, file]) => [path, file.lines])), {
         [view('index')]: index,
-        [view('details')]: { 1: 0 },
+        [view('details')]: details,
         [view('footer')]: { 1: 0, 2: 0, 3: 0 },
         [view('hours')]: { 1: 0, 3: 0, 4: 0, 7: 0, 9: 0, 11: 0, 14: 0 },
         [view('partial')]: { 1: 0 },
         [view('unused')]: { 6: 0 },
         [original]: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 7: 0, 8: 0, 9: 0 },
     });
-    assert.deepEqual(totals, { ...expected, covered: expected.covered - (2 - hits) });
+    assert.deepEqual(totals, expectedTotals);
 }
 
 const browser = await chromium.launch();
@@ -49,6 +71,7 @@ try {
     const page = await browser.newPage();
     let footerRenders = 0;
     let alternateRenders = 0;
+    let failures = 0;
     for (const [offset, query] of queries.entries()) {
         const hits = offset + 1;
         const params = new URLSearchParams(query);
@@ -59,6 +82,11 @@ try {
         assert.equal(response.status(), 200);
         const plainHtml = readFileSync(resolve(baseline, `${offset}.html`), 'utf8');
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
+        if (dispatch) {
+            if (params.has('error')) failures++;
+            checkDispatch(plainHtml, hits, failures);
+            continue;
+        }
         if (embeds) {
             checkEmbeds(plainHtml, hits);
             continue;
@@ -149,7 +177,7 @@ try {
     await page.getByRole('link', { name: 'Coverage report' }).click();
     await page.getByLabel('Search paths').fill(extension);
     await page.getByLabel('Sort by').selectOption('ascending');
-    assert.equal(await page.locator('#entries a').first().textContent(), view(embeds ? 'details' : 'unused'));
+    assert.equal(await page.locator('#entries a').first().textContent(), view(embeds || dispatch ? 'details' : 'unused'));
 
     let missedNotices = 0;
     for (const { path, href } of data.files) {
@@ -165,7 +193,7 @@ try {
         missedNotices += await page.locator('tr.line.uncovered').filter({ hasText: 'notice' }).count();
         assert.equal(await page.locator('td.code input').count(), 0, 'Source HTML must be escaped');
     }
-    assert.equal(missedNotices, repository ? 2 : 3);
+    assert.equal(missedNotices, repository || dispatch ? 2 : 3);
     console.log(`.${scenario} passed with fresh and cached templates`);
 } finally {
     await browser.close();
