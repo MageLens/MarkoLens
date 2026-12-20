@@ -30,8 +30,15 @@ use Twig\TwigFilter;
 use Twig\TwigFunction;
 use Twig\TwigTest;
 
+// A manifest can build an engine before Marko wires its container.
+$prebuilt = null;
+if (isset($_GET['prebuilt'])) {
+    $prebuilt = new Engine();
+    $prebuilt->renderToString(__DIR__ . '/resources/views/partial.email.latte', ['label' => 'Preview']);
+}
+
 return [
-    'boot' => static function (ContainerInterface $container, ConfigRepositoryInterface $config): void {
+    'boot' => static function (ContainerInterface $container, ConfigRepositoryInterface $config) use ($prebuilt): void {
         $mail = dirname(__DIR__, 2) . '/email';
         $factory = $config->has('catalog.view_factory') && $config->getBool('catalog.view_factory');
         $container->bind('catalog.email', static function (ContainerInterface $container) use ($mail, $factory): Environment|Engine {
@@ -75,7 +82,7 @@ return [
         }
 
         if ($config->has('catalog.latte_case')) {
-            LatteDispatch::boot($container, $config->getString('catalog.latte_case'));
+            LatteDispatch::boot($container, $config->getString('catalog.latte_case'), $prebuilt);
         }
 
         if ($config->has('catalog.alternate')) {

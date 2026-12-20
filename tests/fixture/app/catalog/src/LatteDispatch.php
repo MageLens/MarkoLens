@@ -24,7 +24,7 @@ final class LatteDispatch
     private const NAME = 'catalog::partial';
     private const DATA = ['label' => 'Open today'];
 
-    public static function boot(ContainerInterface $container, string $scenario): void
+    public static function boot(ContainerInterface $container, string $scenario, ?Engine $prebuilt): void
     {
         $resolver = new ModuleTemplateResolver(
             $container->get(ModuleRepositoryInterface::class),
@@ -42,7 +42,7 @@ final class LatteDispatch
         $container->instance('catalog.partial', $template);
 
         // This engine compiles and retains the other file before the container sees it.
-        $email = new Engine();
+        $email = $prebuilt ?? new Engine();
         $email->setCacheDirectory(dirname(__DIR__, 3) . '/storage/email');
         $email->warmupCache($resolver->resolve(self::NAME));
         $email->setLoader(new ModuleLoader($resolver));

@@ -57,7 +57,7 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
         printf '\nEmail {$label}\n' > "$views/partial.email.latte"
         case "$scenario" in
             cache-id.latte) queries=('?id=prefix' '?id=prefix&cached=1' '?id=suffix' '?id=suffix&cached=1' '?id=opaque' '?id=opaque&cached=1') ;;
-            boot.latte) queries=('' '?cached=1' '?clone=1' '?clone=1&cached=1') ;;
+            boot.latte) queries=('' '?cached=1' '?clone=1' '?clone=1&cached=1' '?prebuilt=1' '?prebuilt=1&cached=1') ;;
             *) queries=('' '?cached=1' '?alternate=1' '?alternate=1&cached=1' '?files=1' '?files=1&cached=1') ;;
         esac
     elif [[ $scenario == include-* ]]; then
