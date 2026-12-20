@@ -40,7 +40,9 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     import-call.twig import-only.twig import-twice.twig import-last.twig \
     chain-array.twig chain-iterator.twig chain-generator.twig \
     saved-marko.twig saved-filesystem.twig macro-list-marko.twig macro-list-filesystem.twig \
-    macro-from-marko.twig macro-from-filesystem.twig include-argument.twig include-expressions.twig; do
+    macro-from-marko.twig macro-from-filesystem.twig include-argument.twig include-expressions.twig \
+    email-lines.latte email-same.latte repository.latte macro-block-marko.twig macro-block-filesystem.twig \
+    macro-inline-marko.twig macro-inline-filesystem.twig; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -177,6 +179,26 @@ TWIG
 {{ preview_block('detail') }}
 <h1>{{ title }}</h1>
 TWIG
+        elif [[ $scenario == macro-block-* ]]; then
+            cat > "$views/index.twig" <<'TWIG'
+{% macro card(shop) %}
+{{ block('panel') }}
+{% endmacro %}
+{% if not available %}
+{% block panel %}{{ block('detail') }}{% endblock %}
+{% block detail %}<small>{{ shop }}</small>{% endblock %}
+{% endif %}
+{% import inner as preview %}
+{{ preview.card(shop) }}
+<h1>{{ title }}</h1>
+TWIG
+        elif [[ $scenario == macro-inline-* ]]; then
+            queries+=('?named=1&warm=1' '?named=1&warm=1&cached=1')
+            cat > "$views/index.twig" <<'TWIG'
+{% macro card(shop) %}<small>{{ shop }}</small>{% endmacro %}
+{% macro heading(title) %}<h1>{{ title }}</h1>{% endmacro %}
+{{ title }}
+TWIG
         else
             import="'index.twig'"
             if [[ $scenario == macro-filesystem.twig ]]; then import="'catalog::index'"; fi
@@ -249,14 +271,18 @@ TWIG
         extension=twig
         echo "<?php return ['restore_loader' => true, 'inline_order' => '$scenario'];" > "$work/fixture/config/catalog.php"
         queries+=('?error=1')
-    elif [[ $scenario == email-*.twig || $scenario == repository.twig ]]; then
-        extension=twig
+    elif [[ $scenario == email-* || $scenario == repository.* ]]; then
+        extension=$engine
         echo "<?php return ['alternate' => '$scenario'];" > "$work/fixture/config/catalog.php"
         queries+=('?ordinary=1')
         if [[ $scenario == email-lines.twig ]]; then
             echo 'Email {{ notice }}' > "$views/unused.email.twig"
         elif [[ $scenario == email-same.twig ]]; then
             printf '\n\n\n\n\nEmail {{ notice }}\n' > "$views/unused.email.twig"
+        elif [[ $scenario == email-lines.latte ]]; then
+            echo 'Email {$notice}' > "$views/unused.email.latte"
+        elif [[ $scenario == email-same.latte ]]; then
+            printf '\n\n\n\n\nEmail {$notice}\n' > "$views/unused.email.latte"
         fi
     elif [[ $scenario == *-first.twig ]]; then
         extension=twig

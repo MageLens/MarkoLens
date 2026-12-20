@@ -15,6 +15,7 @@ use Marko\Core\Module\{ModuleRepository, ModuleRepositoryInterface};
 use Marko\View\{ModuleTemplateResolver, ViewConfig};
 use Marko\View\Latte\LatteEngineFactory;
 use Marko\View\Latte\LatteView;
+use Marko\View\Latte\ModuleLoader as LatteModuleLoader;
 use Marko\View\Twig\TwigEngineFactory;
 use Marko\View\Twig\ModuleLoader;
 use Marko\View\Twig\TwigView;
@@ -75,14 +76,16 @@ return [
         if ($config->has('catalog.alternate')) {
             $variant = $config->getString('catalog.alternate');
             $modules = $container->get(ModuleRepositoryInterface::class);
-            if ($variant === 'repository.twig') {
+            $twig = $container->has(Environment::class);
+            if (str_starts_with($variant, 'repository.')) {
                 $modules = new ModuleRepository(array_filter($modules->all(), static fn ($m) => $m->name === 'original/catalog'));
                 $views = new ViewConfig($config);
             } else {
-                $views = new ViewConfig(new ConfigRepository(['view' => ['extension' => '.email.twig']]));
+                $views = new ViewConfig(new ConfigRepository(['view' => ['extension' => $twig ? '.email.twig' : '.email.latte']]));
             }
-            $alternate = $twigFactory($container);
-            $alternate->setLoader(new ModuleLoader(new ModuleTemplateResolver($modules, $views)));
+            $resolver = new ModuleTemplateResolver($modules, $views);
+            $alternate = $twig ? $twigFactory($container) : $container->get(LatteEngineFactory::class)->create();
+            $alternate->setLoader($twig ? new ModuleLoader($resolver) : new LatteModuleLoader($resolver));
             $container->instance('catalog.alternate', $alternate);
             if ($variant === 'email-same.twig') {
                 $container->instance('catalog.message', $alternate->load('catalog::unused'));

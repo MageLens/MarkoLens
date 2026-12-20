@@ -12,11 +12,13 @@ import { chromium } from 'playwright';
 const [scenario, extension, url, output, report, baseline, ...queries] = process.argv.slice(2);
 const twig = extension.endsWith('twig');
 const email = scenario.startsWith('email-');
-const repository = scenario === 'repository.twig';
+const repository = scenario.startsWith('repository.');
 const identity = scenario.endsWith('-first.twig');
 const embeds = scenario.endsWith('embed.twig');
 const nested = scenario === 'nested-embed.twig';
 const block = scenario.startsWith('block-');
+const macroBlock = scenario.startsWith('macro-block-');
+const inlineMacros = scenario.startsWith('macro-inline-');
 const dispatch = block || scenario.startsWith('macro-');
 const reverse = scenario.endsWith('-filesystem.twig');
 const owner = scenario === 'macro-owner.twig';
@@ -40,9 +42,11 @@ function expectedTotals() {
     if (imports) return { covered: imports.lines.length + 1 + Number(imports.calls > 0), total: 22 + imports.lines.length };
     if (owner) return { covered: 6, total: 29 };
     if (block) return { covered: reverse ? 1 : 3, total: 26 };
+    if (macroBlock) return { covered: 3, total: 28 };
+    if (inlineMacros) return { covered: 1, total: 25 };
     if (dispatch) return { covered: reverse ? 1 : 2, total: 25 };
     if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
-    if (!twig) return { covered: 14, total: 20 };
+    if (!twig) return { covered: 14 + Number(email || repository), total: 20 + Number(email) };
     return { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) };
 }
 
@@ -92,7 +96,10 @@ function checkDispatch(pageText, hits, failures) {
     const inner = reverse ? calls : 0;
     const outer = reverse ? 0 : calls;
     const title = reverse ? 0 : hits;
-    const index = block ? { 1: outer, 3: inner, 6: outer, 7: title } : { 2: inner, 5: outer, 6: title };
+    let index = { 2: inner, 5: outer, 6: title };
+    if (block) index = { 1: outer, 3: inner, 6: outer, 7: title };
+    if (macroBlock) index = { 2: inner, 4: outer, 5: inner, 6: inner, 9: outer, 10: title };
+    if (inlineMacros) index = { 1: inner, 2: title, 3: 0 };
     if (owner) Object.assign(index, { 7: hits, 8: 4 * hits, 9: hits, 10: 2 * hits });
     checkIndex(index, { 2: 0, 4: 0 }, expected);
 }
@@ -190,7 +197,7 @@ try {
         const paths = [view('footer'), view('index'), view('partial'), view('unused'), original];
         if (email) {
             paths.push(view('unused.email'));
-            const line = scenario === 'email-lines.twig' ? 1 : 6;
+            const line = scenario.startsWith('email-lines.') ? 1 : 6;
             assert.deepEqual(files[view('unused.email')].lines, { [line]: alternateRenders });
         }
         assert.deepEqual(files[view('partial')].lines, { 1: hits });

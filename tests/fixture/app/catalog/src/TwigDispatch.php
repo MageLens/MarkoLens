@@ -51,8 +51,15 @@ final class TwigDispatch
         }
 
         $loader = $twig->getLoader();
-        $page = $twig->load($outer);
-        $data = ['title' => 'Market', 'available' => true, 'shop' => 'Preview'];
+        $inline = str_starts_with($scenario, 'macro-inline-');
+        if (isset($_GET['warm'])) {
+            $twig->load($outer);
+        }
+        $page = $inline ? $twig->createTemplate(
+            '{% import outer as host %}{% from inner import card %}{{ card(shop) }} {{ host.heading(title) }}',
+            isset($_GET['named']) ? 'preview' : null,
+        ) : $twig->load($outer);
+        $data = ['title' => 'Market', 'available' => true, 'shop' => 'Preview', 'outer' => $outer, 'inner' => $inner];
         $data['candidates'] = isset($_GET['string']) ? $inner : (isset($_GET['single']) ? [$inner] : ['missing.twig', $inner]);
         if (isset($_GET['missing'])) {
             try {
@@ -85,12 +92,13 @@ final class TwigDispatch
         if ($page->hasBlock('repeat') && trim($page->renderBlock('repeat', $data)) !== '<small>Preview</small>') {
             throw new LogicException('A standalone block lost the page import');
         }
-        if ($twig->getLoader() !== $loader || $page->getTemplateName() !== $outer) {
+        if ($twig->getLoader() !== $loader || (!$inline && $page->getTemplateName() !== $outer)) {
             throw new LogicException('The outer loader or template identity changed');
         }
+        $owner = $inline ? $twig->load($outer) : $page;
         try {
             $twig->setLoader($reverse ? $marko : $files);
-            if (($twig->load($inner) === $page) === $distinct) {
+            if (($twig->load($inner) === $owner) === $distinct) {
                 throw new LogicException('Unexpected template reuse');
             }
         } finally {

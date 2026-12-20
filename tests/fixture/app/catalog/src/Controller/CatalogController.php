@@ -62,11 +62,14 @@ final class CatalogController
         }
         if ($this->container->has('catalog.alternate') && !isset($_GET['ordinary'])) {
             $alternate = $this->container->get('catalog.alternate');
-            $repository = $config->getString('catalog.alternate') === 'repository.twig';
+            $repository = str_starts_with($config->getString('catalog.alternate'), 'repository.');
             $template = $this->container->has('catalog.message')
                 ? $this->container->get('catalog.message')
                 : ($repository ? 'catalog::footer' : 'catalog::unused');
-            $message = $alternate->render($template, ['available' => false, 'notice' => 'Today']);
+            $params = ['available' => false, 'notice' => 'Today'];
+            $message = $alternate instanceof Environment
+                ? $alternate->render($template, $params)
+                : $alternate->renderToString($template, $params);
             if (trim($message) !== ($repository ? '<input value="Today">' : 'Email Today')) {
                 throw new \LogicException('The alternate resolver rendered the wrong file');
             }
