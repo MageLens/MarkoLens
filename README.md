@@ -24,7 +24,7 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-Twenty-eight scenarios check how Marko shares engines, views and loaders. In the catalog page scenarios the controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name.
+Thirty-six scenarios check how Marko shares engines, views and loaders. In the catalog page scenarios the controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name.
 
 - `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. The controller checks that it still has the original `ChainLoader`, inspects the nested chain and adds a loader that includes the partial. An email shadows `catalog::unused` in the chain, so the original Marko template must stay uncovered.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
@@ -41,6 +41,9 @@ Twenty-eight scenarios check how Marko shares engines, views and loaders. In the
 - `block-marko.twig` and `block-filesystem.twig` call `renderBlock()` through the other loader while the outer template is running. Only the Marko side counts. Both variants check identical and distinct cache keys and retry after a nested exception.
 - `macro-marko.twig` and `macro-filesystem.twig` import a macro through the other child of the same chain. `macro-owner.twig` also repeats the call, shadows the alias inside an ordinary block and passes a `_self` macro as an argument. A later `renderBlock()` call reuses the page's import.
 - `wrapper-filesystem.twig` and `wrapper-marko.twig` keep a Marko footer wrapper while changing the loader chain. The first two requests must produce 2, 2 and 4 footer hits. The remaining requests cover direct calls, nested chains, a theme with and without an override, a failed filesystem preview and the original loader.
+- `coalesce.twig` checks `??` on macros accessed through `import`, `from` and `_self`. It also counts ordinary and nested calls, `|default` and `?:`. A macro checked only with `is defined` stays uncovered.
+- `import-call.twig`, `import-only.twig`, `import-twice.twig` and `import-last.twig` include a template after one macro call, after an unused import, after calls through two aliases or before the import. Each case runs twice with `removeCache()` and twice without it. The include must run the template body once per request.
+- `chain-array.twig`, `chain-iterator.twig` and `chain-generator.twig` reuse a saved wrapper after a filesystem preview. Every pair of requests adds 2, 2 and 4 footer hits. The generator case also checks repeated calls to `getLoaders()`, nested chains and an appended filesystem loader.
 
 Each Latte scenario renders the same partial twice on one engine, once through Marko and once through a filesystem loader. The `.html.latte` scenario renders through Marko first. The others render through the filesystem first. In either order the report must show one hit per request.
 

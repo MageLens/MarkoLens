@@ -49,6 +49,12 @@ final class TwigLoaderHooks
             self::$chains[$loader] ??= [];
             self::$chains[$loader][] = $params[0];
         };
+        $materialized = static function (ChainLoader $loader, array $params, ?array $children): void {
+            // Twig has consumed any lazy iterator and included appended loaders.
+            if ($children !== null) {
+                self::$chains[$loader] = $children;
+            }
+        };
         $enter = static function (): void {
             self::$loads[] = null;
         };
@@ -63,18 +69,24 @@ final class TwigLoaderHooks
         };
         $leave = static function (Environment|Template $caller, array $params, TemplateWrapper|Template|null $result): void {
             $selection = array_pop(self::$loads);
-            if ($result === null) {
+            if ($result === null || ($result instanceof TemplateWrapper && $selection === null)) {
                 return;
             }
-            if ($caller instanceof Template && isset($params[2]) && $params[0] === $caller->getTemplateName()) {
-                // Twig loads an embed by index from its enclosing compiled file.
-                TwigExecution::of($result)->inheritFrom(TwigExecution::of($caller));
-            } elseif ($selection !== null) {
-                $template = $result instanceof TemplateWrapper ? $result->unwrap($caller) : $result;
-                $target = TwigExecution::of($template);
-                if (!$caller instanceof Template || !TwigExecution::of($caller)->bind($target, $selection[1])) {
-                    $target->select(...$selection);
+            $template = $result instanceof TemplateWrapper ? $result->unwrap($caller) : $result;
+            $target = TwigExecution::of($template);
+            if ($caller instanceof Template) {
+                $owner = TwigExecution::of($caller);
+                if (isset($params[2]) && $params[0] === $caller->getTemplateName()) {
+                    // Twig loads an embed by index from its enclosing compiled file.
+                    $target->inheritFrom($owner);
+                    return;
                 }
+                if ($owner->bind($target, $selection)) {
+                    return;
+                }
+            }
+            if ($selection !== null) {
+                $target->select(...$selection);
             }
         };
 
@@ -91,6 +103,7 @@ final class TwigLoaderHooks
             || !hook(Template::class, 'load', $enter, $leave)
             || !hook(ChainLoader::class, '__construct', post: $composed)
             || !hook(ChainLoader::class, 'addLoader', post: $appended)
+            || !hook(ChainLoader::class, 'getLoaders', post: $materialized)
             || !hook(LoaderInterface::class, 'getCacheKey', post: $resolved)
             || !hook(LoaderInterface::class, 'getSourceContext', post: $resolved)
             || !hook(Environment::class, 'compileSource', $compile)) {

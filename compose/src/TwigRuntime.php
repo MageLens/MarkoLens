@@ -15,6 +15,7 @@ use Twig\Compiler;
 use Twig\Environment;
 use Twig\Node\{BlockNode, ForNode, IfNode, ImportNode, IncludeNode, ModuleNode, Node, Nodes, PrintNode, SetNode};
 use Twig\Node\Expression\{AbstractExpression, ConstantExpression, MacroReferenceExpression};
+use Twig\Node\Expression\Variable\MacroVariable;
 use Twig\NodeVisitor\NodeVisitorInterface;
 use Twig\Parser;
 use Twig\Token;
@@ -122,7 +123,9 @@ final class TwigRuntime implements NodeVisitorInterface
         if ($node instanceof ImportNode) {
             return new TwigImport(['import' => $node], [], $node->getTemplateLine());
         }
-        if ($node instanceof MacroReferenceExpression && !$node->isDefinedTestEnabled()) {
+        // The null test and the result of ?? share the same macro expression.
+        if ($node instanceof MacroReferenceExpression && !$node->isDefinedTestEnabled()
+            && $node->getNode('template') instanceof MacroVariable) {
             $node->setNode('template', new TwigMacroReceiver(['variable' => $node->getNode('template')]));
             return $node;
         }

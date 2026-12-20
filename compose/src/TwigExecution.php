@@ -23,7 +23,7 @@ final class TwigExecution
 
     /** @var WeakMap<LoaderInterface, bool> */
     private WeakMap $selections;
-    private bool $latest = false;
+    private ?bool $latest = null;
     private ?self $enclosing = null;
 
     private TwigScope $scope;
@@ -61,12 +61,20 @@ final class TwigExecution
         }
     }
 
-    public function bind(self $target, bool $marko): bool
+    /** @param array{LoaderInterface, bool}|null $selection */
+    public function bind(self $target, ?array $selection): bool
     {
         $alias = $this->scope->importing;
         if ($alias === null) {
             return false;
         }
+        // After removeCache(), the first import may be the only load that
+        // consults the loader. Later aliases and includes reuse that selection.
+        // Importing an existing template must leave its owner's choice intact.
+        if ($selection !== null && $target->latest === null) {
+            $target->select(...$selection);
+        }
+        $marko = $selection[1] ?? $target->scope->marko ?? $target->latest ?? false;
         $this->scope->imports[$alias] = [$target, $marko];
         if ($this->scope->global) {
             $this->imports[$alias] = [$target, $marko];
@@ -111,13 +119,13 @@ final class TwigExecution
 
     private function current(Environment $engine): bool
     {
-        return $this->scope->marko ?? $this->selected($engine->getLoader()) ?? $this->latest;
+        return $this->scope->marko ?? $this->selected($engine->getLoader()) ?? $this->latest ?? false;
     }
 
     public function enter(Environment $engine): void
     {
         $loader = $engine->getLoader();
-        $this->push($this->enclosing?->current($engine) ?? $this->selected($loader) ?? $this->latest, $loader);
+        $this->push($this->enclosing?->current($engine) ?? $this->selected($loader) ?? $this->latest ?? false, $loader);
     }
 
     public function push(bool $marko, ?LoaderInterface $loader = null): void
