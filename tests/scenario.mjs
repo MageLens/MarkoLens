@@ -20,7 +20,7 @@ const block = scenario.startsWith('block-');
 const dispatch = block || scenario.startsWith('macro-');
 const reverse = scenario.endsWith('-filesystem.twig');
 const owner = scenario === 'macro-owner.twig';
-const expected = dispatch ? { covered: reverse ? 1 : owner ? 5 : block ? 3 : 2, total: owner ? 28 : block ? 26 : 25 }
+const expected = dispatch ? { covered: reverse ? 1 : owner ? 6 : block ? 3 : 2, total: owner ? 29 : block ? 26 : 25 }
     : embeds ? { covered: nested ? 8 : 4, total: nested ? 29 : 25 } : twig
     ? { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) }
     : { covered: 14, total: 20 };
@@ -29,14 +29,14 @@ const original = `modules/original/catalog/resources/views/footer.${extension}`;
 
 function checkDispatch(pageText, hits, failures) {
     const text = pageText.trim().replace(/\s+/g, ' ');
-    assert.equal(text, '<small>Preview</small> <h1>Market</h1>' + (owner ? ' MarketMarket' : ''));
+    assert.equal(text, '<small>Preview</small> <h1>Market</h1>' + (owner ? ' MarketMarket <small>Preview</small>' : ''));
     // A failed call reaches the nested print but never reaches the heading.
     const calls = hits + failures;
     const inner = reverse ? calls : 0;
     const outer = reverse ? 0 : calls;
     const title = reverse ? 0 : hits;
     const index = block ? { 1: outer, 3: inner, 6: outer, 7: title } : { 2: inner, 5: outer, 6: title };
-    if (owner) Object.assign(index, { 7: hits, 8: hits, 9: hits });
+    if (owner) Object.assign(index, { 7: hits, 8: hits, 9: hits, 10: hits });
     checkIndex(index, { 2: 0, 4: 0 }, expected);
 }
 
