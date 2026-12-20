@@ -1,0 +1,7 @@
+{
+    "name": "markolens/test-twig",
+    "license": "Elastic-2.0",
+    "require": {
+        "marko/view-twig": "0.18.0"
+    }
+}

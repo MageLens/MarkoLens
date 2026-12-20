@@ -1,0 +1,10 @@
+<!doctype html><link rel="stylesheet" href="/catalog.css">
+<h1>{$title}</h1>
+{if $available}
+<p>{$price}</p>
+{else}
+<p>{$notice}</p>
+{/if}
+{include 'catalog::footer'}
+{include 'original/catalog::footer'}
+<output>{$partial}</output>

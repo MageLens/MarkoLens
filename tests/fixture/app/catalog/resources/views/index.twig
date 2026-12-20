@@ -1,0 +1,18 @@
+<!doctype html><link rel="stylesheet" href="/catalog.css">
+<h1>{{ title }}</h1>
+{% if available %}
+<p>{{ price }}</p>
+{% else %}
+<p>{{ notice }}</p>
+{% endif %}
+{% set content = include('catalog::footer') %}
+{{ content }}
+{%
+    include 'original/catalog::footer' %}{% include 'catalog::hours' %}
+{% set preview = available ? '' :
+    include('catalog::unused') %}
+<aside>{{ catalogMessage|default('Welcome') }}</aside>
+{% set details = (include)('catalog::details') %}
+{{ details }}
+{% set skipped = available ? '' : (include)('catalog::unused') %}
+<output>{{ partial }}</output>

@@ -1,0 +1,13 @@
+{
+    "name": "magelens/markolens-tools",
+    "license": "Elastic-2.0",
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/MageLens/TwigCodeCoverage.git"
+        }
+    ],
+    "require": {
+        "magelens/twig-code-coverage": "dev-main"
+    }
+}

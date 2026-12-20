@@ -1,0 +1,12 @@
+{
+  "name": "markolens-tests",
+  "private": true,
+  "license": "Elastic-2.0",
+  "scripts": {
+    "check:copyright": "node tests/check-copyright.cjs",
+    "test": "bash tests/e2e.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

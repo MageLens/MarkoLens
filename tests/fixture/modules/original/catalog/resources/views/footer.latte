@@ -1,0 +1,10 @@
+{if !$available}
+<input value="{$notice}">
+{elseif !$price}
+<input value="{$title}">
+{elseif
+    $available}
+<input value="{$price}">
+{elseif $missing}
+<input value="{$missing}">
+{/if}
