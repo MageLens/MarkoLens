@@ -162,8 +162,10 @@ final class TwigImport extends Node
     public function compile(Compiler $compiler): void
     {
         $import = $this->getNode('import');
-        $alias = $import->getNode('var')->getNode('var')->getName($compiler);
-        $compiler->write('\\MarkoLens\\TwigExecution::of($this)->importing(')->string($alias)->raw(");\n")
+        $assignment = $import->getNode('var');
+        $alias = $assignment->getNode('var')->getName($compiler);
+        $compiler->write('\\MarkoLens\\TwigExecution::of($this)->importing(')->string($alias)
+            ->raw(', ')->repr($assignment->getAttribute('global'))->raw(");\n")
             ->write("try {\n")->indent()->subcompile($import)->outdent()
             ->write("} finally {\n")->indent()
             ->write("\\MarkoLens\\TwigExecution::of(\$this)->importing(null);\n")

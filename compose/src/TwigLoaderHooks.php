@@ -45,6 +45,10 @@ final class TwigLoaderHooks
                 self::$chains[$loader] = $params[0];
             }
         };
+        $appended = static function (ChainLoader $loader, array $params): void {
+            self::$chains[$loader] ??= [];
+            self::$chains[$loader][] = $params[0];
+        };
         $enter = static function (): void {
             self::$loads[] = null;
         };
@@ -86,6 +90,7 @@ final class TwigLoaderHooks
             || !hook(Environment::class, 'load', $enter, $leave)
             || !hook(Template::class, 'load', $enter, $leave)
             || !hook(ChainLoader::class, '__construct', post: $composed)
+            || !hook(ChainLoader::class, 'addLoader', post: $appended)
             || !hook(LoaderInterface::class, 'getCacheKey', post: $resolved)
             || !hook(LoaderInterface::class, 'getSourceContext', post: $resolved)
             || !hook(Environment::class, 'compileSource', $compile)) {

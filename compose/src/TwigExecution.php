@@ -28,6 +28,9 @@ final class TwigExecution
 
     private TwigScope $scope;
 
+    /** @var array<string, array{self, bool}> Imports Twig retains on the template for later block calls. */
+    private array $imports = [];
+
     private function __construct()
     {
         $this->selections = new WeakMap();
@@ -45,12 +48,16 @@ final class TwigExecution
         $this->latest = $this->selections[$loader] = $marko;
     }
 
-    public function importing(?string $alias): void
+    public function importing(?string $alias, bool $global = false): void
     {
         $this->scope->importing = $alias;
+        $this->scope->global = $global;
         if ($alias !== null) {
             // An import of _self can shadow a previous alias without a load.
             unset($this->scope->imports[$alias]);
+            if ($global) {
+                unset($this->imports[$alias]);
+            }
         }
     }
 
@@ -61,15 +68,21 @@ final class TwigExecution
             return false;
         }
         $this->scope->imports[$alias] = [$target, $marko];
+        if ($this->scope->global) {
+            $this->imports[$alias] = [$target, $marko];
+        }
         return true;
     }
 
     public function macro(string $alias, MacroNamespace $namespace): MacroNamespace|TwigMacroInvocation
     {
-        if (!isset($this->scope->imports[$alias])) {
-            return $namespace;
+        if (isset($this->scope->imports[$alias])) {
+            return new TwigMacroInvocation($namespace, ...$this->scope->imports[$alias]);
         }
-        return new TwigMacroInvocation($namespace, ...$this->scope->imports[$alias]);
+        // A self macro inherits eligibility but has its own local imports.
+        return $this->scope->marko === null
+            ? $namespace
+            : new TwigMacroInvocation($namespace, $this, $this->scope->marko);
     }
 
     public function inheritFrom(self $enclosing): void
@@ -109,7 +122,8 @@ final class TwigExecution
 
     public function push(bool $marko, ?LoaderInterface $loader = null): void
     {
-        $this->scope = new TwigScope($this->scope, $marko, $loader, $this->scope->imports);
+        // Twig initializes each display, block and macro from its template imports.
+        $this->scope = new TwigScope($this->scope, $marko, $loader, $this->imports);
     }
 
     public function leave(): void
@@ -135,6 +149,7 @@ final class TwigExecution
 final class TwigScope
 {
     public ?string $importing = null;
+    public bool $global = false;
 
     /** @param array<string, array{TwigExecution, bool}> $imports */
     public function __construct(

@@ -37,7 +37,7 @@ MarkoLens tracks the loader that supplied each template. Displays, blocks and im
 
 Twig can compile a Marko template during boot and retain its `TemplateWrapper` for later use. MarkoLens adds probes at compilation and starts counting just before request handling. Rendering that wrapper during the request counts, including through `{{ include(footer) }}`. Boot renders contribute no hits.
 
-Wrapping the original loader in a new `ChainLoader` preserves an existing wrapper's selection. A subsequent lookup by name can still select a theme override. MarkoLens observes chain construction and Twig's own lookups. It never asks a loader to resolve a saved wrapper again or forces a lazy loader iterator to run.
+Wrapping the original loader in a new `ChainLoader` preserves an existing wrapper's selection. A subsequent lookup by name can still select a theme override. MarkoLens observes chain construction, `addLoader()` and Twig's own lookups. It never asks a loader to resolve a saved wrapper again or forces a lazy loader iterator to run.
 
 Inventory reads Marko's own files and parses them with the application's view engine after boot. A named Twig engine may define filters, functions or `is` tests that the main view lacks. Inventory accepts these names without running them. The actual renderer validates them when compiling the template, so a typo in an unused template can go undetected. The runtime defers parser setup so controllers can register globals before the first render.
 
@@ -74,7 +74,7 @@ The server uses Marko's standard application boot and request handling with an i
 
 The Twig adapter uses the private parser visitor list. It observes template loads, cache key and source lookups, and compilation. It leaves `setLoader()` untouched. Use a fresh cache for the coverage server. Classes compiled outside MarkoLens lack probes. When upgrading Twig or Marko, run the resolver, loader, embed and retained-wrapper scenarios to verify template identity and request counts.
 
-Twig can return the very same wrapper for different names. If a single chain serves both names through different children with the same cache key, a later direct call to that wrapper carries no name to distinguish them. MarkoLens uses the selection recorded for that template and loader. For a new chain it can reuse an observed selection from the array of loaders passed to the constructor. If there is no such evidence, as with an unevaluated iterator, it uses the most recent selection for that template. The tests cover synchronous nesting. Interleaved streaming of the same template remains untested.
+Twig can return the very same wrapper for different names. If a single chain serves both names through different children with the same cache key, a later direct call to that wrapper carries no name to distinguish them. MarkoLens uses the selection recorded for that template and loader. For a new chain it can reuse a selection from an original or appended loader. If there is no such evidence, as with an unevaluated iterator, it uses the most recent selection for that template. The tests cover synchronous nesting. Interleaved streaming of the same template remains untested.
 
 The project is mounted read-only. Compiled views, hit records and other `storage/` contents live in temporary memory and disappear when the container stops. Applications that need existing files in `storage/` or extra services require additional configuration.
 
