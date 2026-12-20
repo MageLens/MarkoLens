@@ -43,7 +43,9 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     macro-from-marko.twig macro-from-filesystem.twig include-argument.twig include-expressions.twig \
     email-lines.latte email-same.latte repository.latte macro-block-marko.twig macro-block-filesystem.twig \
     macro-inline-marko.twig macro-inline-filesystem.twig \
-    cache-id.latte clone.latte clone-both.latte boot.latte; do
+    cache-id.latte clone.latte clone-both.latte boot.latte \
+    cache-page.latte cache-email.latte cache-same.latte cache-file.latte \
+    inventory.latte nested.latte directives.latte; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -51,15 +53,59 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
     views="$work/fixture/app/catalog/resources/views"
-    if [[ $scenario == cache-id.latte || $scenario == clone*.latte || $scenario == boot.latte ]]; then
+    if [[ $scenario == cache-*.latte || $scenario == clone*.latte || $scenario == boot.latte ]]; then
         extension=latte
         echo "<?php return ['latte_case' => '$scenario'];" > "$work/fixture/config/catalog.php"
         printf '\nEmail {$label}\n' > "$views/partial.email.latte"
         case "$scenario" in
+            cache-page.latte) queries=('' '?mail=1' '?cached=1' '?mail=1&cached=1') ;;
+            cache-email.latte) queries=('?mail=1' '' '?mail=1&cached=1' '?cached=1') ;;
+            cache-same.latte)
+                cp "$views/partial.latte" "$views/partial.email.latte"
+                queries=('' '?mail=1' '?cached=1' '?mail=1&cached=1')
+                queries+=('?reverse=1&mail=1' '?reverse=1' '?reverse=1&mail=1&cached=1' '?reverse=1&cached=1')
+                ;;
+            cache-file.latte) queries=('' '?cached=1' '?disabled=1' '?disabled=1&cached=1') ;;
             cache-id.latte) queries=('?id=prefix' '?id=prefix&cached=1' '?id=suffix' '?id=suffix&cached=1' '?id=opaque' '?id=opaque&cached=1') ;;
             boot.latte) queries=('' '?cached=1' '?clone=1' '?clone=1&cached=1' '?prebuilt=1' '?prebuilt=1&cached=1') ;;
             *) queries=('' '?cached=1' '?alternate=1' '?alternate=1&cached=1' '?files=1' '?files=1&cached=1') ;;
         esac
+    elif [[ $scenario == inventory.latte || $scenario == nested.latte ]]; then
+        extension=latte
+        echo "<?php return ['restore_loader' => true, 'compile_case' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        if [[ $scenario == inventory.latte ]]; then
+            sed -i 's/{$title}/{catalogTitle($title)|catalogLabel}/' "$views/index.latte"
+        fi
+    elif [[ $scenario == directives.latte ]]; then
+        extension=latte
+        cat > "$views/partial.latte" <<'LATTE'
+{var $i = 0}
+{while $i++ < 2}
+<div n:attr="title => $label">
+    <span n:class="$label">Hello</span>
+</div>
+{/while}
+{while false}
+<b n:attr="title => $missing">{$missing}</b>
+{/while}
+{while}
+<i n:attr="title => null" n:class="false">{$label}</i>
+{/while false}
+{foreach [1, 2, 3] as $value}
+{iterateWhile true}
+<em>{$value}</em>
+{/iterateWhile}
+{/foreach}
+{foreach [1, 2, 3] as $value}
+{iterateWhile}
+<em>{$value}</em>
+{/iterateWhile true}
+{/foreach}
+{if false}
+<b n:class="$missing">Skipped</b>
+{/if}
+<strong n:while="$i++ < 5" n:attr="title => false ? $missing : 'A & B'">{$label}</strong>
+LATTE
     elif [[ $scenario == include-* ]]; then
         extension=twig
         queries=('' '?cached=1')
@@ -356,7 +402,9 @@ TWIG
             "${compose[@]}" logs
             exit 1
         fi
-        if [[ $offset != 0 && $scenario != *embed.twig ]]; then
+        if [[ $scenario == cache-page.latte || $scenario == cache-email.latte ]]; then
+            if ((offset >= 2)); then cmp "$work/$((offset - 2)).html" "$work/$offset.html"; fi
+        elif [[ $offset != 0 && $scenario != *embed.twig ]]; then
             cmp "$work/0.html" "$work/$offset.html"
         fi
     done

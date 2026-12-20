@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Catalog;
 
-use Latte\Engine;
+use Latte\{CompileException, Engine, Extension};
 use Latte\Loaders\FileLoader;
 use Latte\Runtime\Template;
 use LogicException;
@@ -23,6 +23,57 @@ final class LatteDispatch
 {
     private const NAME = 'catalog::partial';
     private const DATA = ['label' => 'Open today'];
+
+    public static function configureCompiler(Engine $engine, string $scenario): void
+    {
+        if ($scenario === 'inventory.latte') {
+            $engine->addFunction('catalogTitle', static fn (string $title) => trim($title));
+            $engine->addFilter('catalogLabel', static fn (string $label) => trim($label));
+            $preview = new FileLoader();
+            $engine->setLoader($preview);
+            if (PHP_SAPI === 'cli') {
+                register_shutdown_function(static function () use ($engine, $preview): void {
+                    if ($engine->getLoader() !== $preview) {
+                        throw new LogicException('Inventory changed the shared engine loader');
+                    }
+                });
+            }
+            return;
+        }
+
+        $engine->addExtension(new class extends Extension {
+            private bool $nested = false;
+            private bool $fail = false;
+
+            public function beforeCompile(Engine $engine): void
+            {
+                if ($this->fail) {
+                    throw new LogicException('Nested compile failed');
+                }
+                if ($this->nested || !$engine->getLoader() instanceof ModuleLoader) {
+                    return;
+                }
+                $this->nested = true;
+                try {
+                    (new Engine())->setLoader($engine->getLoader())->compile('catalog::unused');
+                    $this->fail = true;
+                    try {
+                        $engine->compile('catalog::unused');
+                        throw new LogicException('Expected a failed nested compile');
+                    } catch (CompileException $error) {
+                        if ($error->getPrevious()?->getMessage() !== 'Nested compile failed') {
+                            throw $error;
+                        }
+                    } finally {
+                        $this->fail = false;
+                    }
+                    $engine->compile('catalog::unused');
+                } finally {
+                    $this->nested = false;
+                }
+            }
+        });
+    }
 
     public static function boot(ContainerInterface $container, string $scenario, ?Engine $prebuilt): void
     {
@@ -63,6 +114,22 @@ final class LatteDispatch
             $engine = $container->get(Engine::class);
             $resolver = $container->get(TemplateResolverInterface::class);
             $alternate = $container->get('catalog.emailResolver');
+            if ($scenario === 'cache-file.latte') {
+                return self::cacheFile($engine);
+            }
+            if (in_array($scenario, ['cache-page.latte', 'cache-email.latte', 'cache-same.latte'], true)) {
+                $mail = isset($_GET['mail']);
+                $directory = dirname(__DIR__, 3) . '/storage/' . (isset($_GET['reverse']) ? 'reverse-' : '')
+                    . ($mail ? 'email' : 'page');
+                $engine->setCacheDirectory($directory)->setAutoRefresh($scenario === 'cache-same.latte');
+                $loader = new class ($mail ? $alternate : $resolver) extends ModuleLoader {
+                    public function getUniqueId(string $name): string
+                    {
+                        return hash('sha256', $name);
+                    }
+                };
+                return $engine->setLoader($loader)->renderToString(self::NAME, self::DATA);
+            }
             if ($scenario !== 'cache-id.latte') {
                 return self::clones($engine, $resolver->resolve(self::NAME), $alternate, $scenario === 'clone-both.latte');
             }
@@ -73,6 +140,25 @@ final class LatteDispatch
             throw new LogicException('The alternate resolver rendered the wrong partial');
         }
         return $partial;
+    }
+
+    private static function cacheFile(Engine $engine): string
+    {
+        $directory = dirname(__DIR__, 3) . '/storage/custom';
+        $disabled = isset($_GET['disabled']);
+        $engine->setCacheDirectory($disabled ? null : $directory);
+        $before = $engine->getCacheFile(self::NAME);
+        if (!$disabled) {
+            $engine->warmupCache(self::NAME);
+            if (dirname($before) !== $directory || !is_file($before)) {
+                throw new LogicException('Warmup wrote to a different cache file');
+            }
+        }
+        $html = $engine->renderToString(self::NAME, self::DATA);
+        if ($engine->getCacheFile(self::NAME) !== $before || ($disabled && is_file($before))) {
+            throw new LogicException('Rendering changed the cache configuration');
+        }
+        return $html;
     }
 
     private static function customId(Engine $engine, TemplateResolverInterface $resolver, string $tenant): string

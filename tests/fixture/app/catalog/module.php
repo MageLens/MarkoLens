@@ -164,5 +164,8 @@ return [
         if (PHP_SAPI === 'cli') {
             $container->get(ViewInterface::class)->renderToString('catalog::unused', ['notice' => 'Preview']);
         }
+        if ($config->has('catalog.compile_case')) {
+            LatteDispatch::configureCompiler($container->get('catalog.page'), $config->getString('catalog.compile_case'));
+        }
     },
 ];

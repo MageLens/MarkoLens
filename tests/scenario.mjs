@@ -15,6 +15,10 @@ const email = scenario.startsWith('email-');
 const repository = scenario.startsWith('repository.');
 const clones = scenario.startsWith('clone');
 const emailPartial = scenario === 'cache-id.latte' || scenario === 'boot.latte';
+const cachePair = ['cache-page.latte', 'cache-email.latte', 'cache-same.latte'].includes(scenario);
+const sameSourceText = scenario === 'cache-same.latte';
+const cacheFile = scenario === 'cache-file.latte';
+const directives = scenario === 'directives.latte';
 const identity = scenario.endsWith('-first.twig');
 const embeds = scenario.endsWith('embed.twig');
 const nested = scenario === 'nested-embed.twig';
@@ -48,9 +52,10 @@ function expectedTotals() {
     if (inlineMacros) return { covered: 1, total: 25 };
     if (dispatch) return { covered: reverse ? 1 : 2, total: 25 };
     if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
+    if (directives) return { covered: 27, total: 35 };
     if (!twig) return {
-        covered: 14 + Number(email || repository || emailPartial),
-        total: 20 + Number(email || emailPartial || clones),
+        covered: 14 + Number(email || repository || emailPartial || cachePair),
+        total: 20 + Number(email || emailPartial || clones || cachePair || cacheFile),
     };
     return { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) };
 }
@@ -140,12 +145,14 @@ try {
     const page = await browser.newPage();
     let footerRenders = 0;
     let alternateRenders = 0;
+    let mailRenders = 0;
     let failures = 0;
     let fromCalls = 0;
     for (const [offset, query] of queries.entries()) {
         const hits = offset + 1;
         const params = new URLSearchParams(query);
         if (!params.has('ordinary')) alternateRenders++;
+        if (params.has('mail')) mailRenders++;
         // Controller renders use an empty days list. Only the page runs the loop body.
         footerRenders += 1 + (params.has('switch') ? 2 : 0) + Number(params.has('direct'));
         const response = await page.goto(url + query);
@@ -183,7 +190,16 @@ try {
         assert.equal(await page.locator('p').textContent(), '€5');
         assert.equal(await page.locator('footer').textContent(), 'Market');
         assert.equal(await page.locator('input').inputValue(), '€5');
-        assert.equal(await page.locator('output').textContent(), 'Open today');
+        const outputText = await page.locator('output').textContent();
+        if (directives) {
+            assert.equal(outputText.replace(/\s+/g, ' '),
+                '<div title="Open today"> <span class="Open today">Hello</span> </div> '.repeat(2)
+                + '<i>Open today</i> <em>2</em> <em>3</em> <em>1</em> <em>2</em> <em>3</em> '
+                + '<strong title="A &amp; B">Open today</strong> <strong title="A &amp; B">Open today</strong>');
+        } else {
+            const emailOutput = cachePair && !sameSourceText && params.has('mail');
+            assert.equal(outputText, emailOutput ? 'Email Open today' : 'Open today');
+        }
         if (twig) {
             assert.equal(await page.locator('aside').textContent(), scenario === 'twig' ? 'Open today' : 'Welcome');
             assert.equal(await page.locator('small').textContent(), 'Market');
@@ -205,11 +221,23 @@ try {
             const line = scenario.startsWith('email-lines.') ? 1 : 6;
             assert.deepEqual(files[view('unused.email')].lines, { [line]: alternateRenders });
         }
-        if (emailPartial || clones) {
+        if (emailPartial || clones || cachePair || cacheFile) {
             paths.push(view('partial.email'));
-            assert.deepEqual(files[view('partial.email')].lines, { 2: emailPartial ? hits : 0 });
+            const count = emailPartial ? hits : cachePair ? mailRenders : 0;
+            assert.deepEqual(files[view('partial.email')].lines, { [sameSourceText ? 1 : 2]: count });
         }
-        assert.deepEqual(files[view('partial')].lines, { 1: scenario === 'clone-both.latte' ? 2 * hits : hits });
+        if (directives) {
+            // Loop headers count once per entry. Line 11 evaluates two omitted attributes
+            // and one print. Line 26 evaluates a loop, two attributes and two prints.
+            assert.deepEqual(files[view('partial')].lines, {
+                2: hits, 3: 2 * hits, 4: 2 * hits, 7: hits, 8: 0, 10: hits, 11: 3 * hits,
+                13: hits, 14: hits, 15: 2 * hits, 18: hits, 19: hits, 20: 3 * hits,
+                23: hits, 24: 0, 26: 5 * hits,
+            });
+        } else {
+            const count = cachePair ? hits - mailRenders : scenario === 'clone-both.latte' ? 2 * hits : hits;
+            assert.deepEqual(files[view('partial')].lines, { 1: count });
+        }
         const index = { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits };
         index[twig ? 18 : 10] = hits;
         if (identity) index[19] = hits;
@@ -242,7 +270,7 @@ try {
         // The first elseif is false, the second is true, the third must never run.
         const extra = repository ? alternateRenders : 0;
         assert.deepEqual(files[original].lines, { 1: hits + extra, 2: extra, 3: hits, 4: 0, 5: hits, 7: hits, 8: 0, 9: 0 });
-        assert.deepEqual(totals, expected);
+        assert.deepEqual(totals, cachePair && hits === 1 ? { covered: 14, total: 21 } : expected);
     }
 
     // Browse the exported Core report from disk, including all its local assets.
@@ -266,11 +294,17 @@ try {
     await page.getByRole('link', { name: 'Coverage report' }).click();
     await page.getByLabel('Search paths').fill(extension);
     await page.getByLabel('Sort by').selectOption('ascending');
-    const firstUncovered = coalesce || imports || includes ? 'footer' : embeds || dispatch || saved ? 'details' : clones ? 'partial.email' : 'unused';
+    const firstUncovered = coalesce || imports || includes ? 'footer' : embeds || dispatch || saved ? 'details'
+        : clones || cacheFile ? 'partial.email' : 'unused';
     assert.equal(await page.locator('#entries a').first().textContent(), view(firstUncovered));
 
     let missedNotices = 0;
     for (const { path, href } of data.files) {
+        const source = readFileSync(resolve(baseline, 'fixture', path), 'utf8');
+        const lastLine = source.replace(/\n$/, '').split('\n').length;
+        for (const line of Object.keys(files[path].lines)) {
+            assert.ok(line >= 1 && line <= lastLine, `Invalid source line ${path}:${line}`);
+        }
         await page.goto(new URL(href, indexUrl).href);
         assert.equal(await page.locator('h1').textContent(), path);
         const lines = await page.locator('table.source tr.line').evaluateAll(rows => Object.fromEntries(
