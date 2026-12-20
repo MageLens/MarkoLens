@@ -13,8 +13,8 @@ use ReflectionProperty;
 use Twig\Attribute\YieldReady;
 use Twig\Compiler;
 use Twig\Environment;
-use Twig\Node\{ForNode, IfNode, IncludeNode, ModuleNode, Node, Nodes, PrintNode, SetNode};
-use Twig\Node\Expression\{AbstractExpression, ConstantExpression};
+use Twig\Node\{BlockNode, ForNode, IfNode, ImportNode, IncludeNode, ModuleNode, Node, Nodes, PrintNode, SetNode};
+use Twig\Node\Expression\{AbstractExpression, ConstantExpression, MacroReferenceExpression};
 use Twig\NodeVisitor\NodeVisitorInterface;
 use Twig\Parser;
 use Twig\Token;
@@ -112,11 +112,27 @@ final class TwigRuntime implements NodeVisitorInterface
         if ($node instanceof ModuleNode) {
             // These Twig extension points bracket the body and its parent display.
             $node->setNode('display_start', new Nodes([
-                new TwigDisplayBoundary([], ['enter' => true]), $node->getNode('display_start'),
+                new TwigScopeBoundary([], ['enter' => true]), $node->getNode('display_start'),
             ]));
             $node->setNode('display_end', new Nodes([
-                $node->getNode('display_end'), new TwigDisplayBoundary([], ['enter' => false]),
+                $node->getNode('display_end'), new TwigScopeBoundary([], ['enter' => false]),
             ]));
+            return $node;
+        }
+        if ($node instanceof ImportNode) {
+            return new TwigImport(['import' => $node], [], $node->getTemplateLine());
+        }
+        if ($node instanceof MacroReferenceExpression && !$node->isDefinedTestEnabled()) {
+            $node->setNode('template', new TwigMacroReceiver(['variable' => $node->getNode('template')]));
+            return $node;
+        }
+        if ($node instanceof BlockNode) {
+            // Blocks have their own entry points, independent of doDisplay().
+            $node->setNode('body', new Nodes([
+                new TwigScopeBoundary([], ['enter' => true]),
+                $node->getNode('body'),
+                new TwigScopeBoundary([], ['enter' => false]),
+            ], $node->getNode('body')->getTemplateLine()));
             return $node;
         }
         if ($node->hasAttribute('markolens_include_line')) {
@@ -141,7 +157,33 @@ final class TwigRuntime implements NodeVisitorInterface
 }
 
 #[YieldReady]
-final class TwigDisplayBoundary extends Node
+final class TwigImport extends Node
+{
+    public function compile(Compiler $compiler): void
+    {
+        $import = $this->getNode('import');
+        $alias = $import->getNode('var')->getNode('var')->getName($compiler);
+        $compiler->write('\\MarkoLens\\TwigExecution::of($this)->importing(')->string($alias)->raw(");\n")
+            ->write("try {\n")->indent()->subcompile($import)->outdent()
+            ->write("} finally {\n")->indent()
+            ->write("\\MarkoLens\\TwigExecution::of(\$this)->importing(null);\n")
+            ->outdent()->write("}\n");
+    }
+}
+
+#[YieldReady]
+final class TwigMacroReceiver extends AbstractExpression
+{
+    public function compile(Compiler $compiler): void
+    {
+        $variable = $this->getNode('variable');
+        $compiler->raw('\\MarkoLens\\TwigExecution::of($this)->macro(')->string($variable->getName($compiler))
+            ->raw(', ')->subcompile($variable)->raw(')');
+    }
+}
+
+#[YieldReady]
+final class TwigScopeBoundary extends Node
 {
     public function compile(Compiler $compiler): void
     {

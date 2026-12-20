@@ -24,7 +24,8 @@ final class TwigDispatch
         $marko = $twig->getLoader();
         $path = $marko->getCacheKey('catalog::index');
         $distinct = isset($_GET['distinct']);
-        $files = new FilesystemLoader(dirname($path), $distinct ? dirname(__DIR__, 3) : dirname(__DIR__, 3) . '/public');
+        $root = dirname(__DIR__, 3);
+        $files = new FilesystemLoader(dirname($path), $distinct ? $root : $root . '/public');
         if (($files->getCacheKey('index.twig') === $path) === $distinct) {
             throw new LogicException('Unexpected filesystem cache key');
         }
@@ -69,13 +70,17 @@ final class TwigDispatch
                 }
             }
         }
-        $html = $twig->render($outer, $data);
+        $html = $page->render($data);
         if ($twig->getLoader() !== $loader || $page->getTemplateName() !== $outer) {
             throw new LogicException('The outer loader or template identity changed');
         }
-        $twig->setLoader($reverse ? $marko : $files);
-        if (($twig->load($inner) === $page) === $distinct) {
-            throw new LogicException('Unexpected template reuse');
+        try {
+            $twig->setLoader($reverse ? $marko : $files);
+            if (($twig->load($inner) === $page) === $distinct) {
+                throw new LogicException('Unexpected template reuse');
+            }
+        } finally {
+            $twig->setLoader($loader);
         }
         return Response::html($html);
     }
@@ -105,6 +110,12 @@ final class TwigDispatch
                 $twig->setLoader(new FilesystemLoader(dirname($file), dirname(__DIR__, 3) . '/public'));
                 if ($twig->render(basename($file), $data) !== $preview) {
                     throw new LogicException('Temporary preview changed');
+                }
+                $twig->render(basename($file), ['days' => []]);
+                throw new LogicException('Expected a missing shop in the preview');
+            } catch (RuntimeError $error) {
+                if (!str_contains($error->getRawMessage(), 'shop')) {
+                    throw $error;
                 }
             } finally {
                 $twig->setLoader($chain);

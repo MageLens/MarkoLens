@@ -109,13 +109,11 @@ return [
             if ($config->has('catalog.retain_footer') && $config->getBool('catalog.retain_footer')) {
                 $container->instance('catalog.footer', $engine->load('catalog::footer'));
             }
-            // Keep the first loader choice for the measured HTTP request.
-            if ($config->has('catalog.wrapper')) {
-                if (PHP_SAPI !== 'cli' && $config->getString('catalog.wrapper') === 'wrapper-marko.twig') {
-                    $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
-                }
-            } elseif (!$config->has('catalog.inline_order') && ($identity === ''
-                || (PHP_SAPI !== 'cli' && str_ends_with($identity, 'marko-first.twig')))) {
+            // Leave both loader orders cold until the HTTP server boots.
+            $warm = $identity === '' && !$config->has('catalog.inline_order') && !$config->has('catalog.wrapper');
+            $markoFirst = str_ends_with($identity, 'marko-first.twig')
+                || ($config->has('catalog.wrapper') && $config->getString('catalog.wrapper') === 'wrapper-marko.twig');
+            if ($warm || (PHP_SAPI !== 'cli' && $markoFirst)) {
                 $view->renderToString('catalog::footer', ['shop' => 'Preview', 'days' => []]);
             }
             if ($engine instanceof Environment && isset($_GET['late'])) {

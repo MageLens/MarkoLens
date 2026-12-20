@@ -12,7 +12,7 @@ namespace MarkoLens;
 use Marko\View\Twig\ModuleLoader;
 use RuntimeException;
 use Twig\Environment;
-use Twig\Loader\LoaderInterface;
+use Twig\Loader\{ChainLoader, LoaderInterface};
 use Twig\Template;
 use Twig\TemplateWrapper;
 use WeakMap;
@@ -26,9 +26,25 @@ final class TwigLoaderHooks
     /** @var list<array{LoaderInterface, bool}|null> One decision per nested load. */
     private static array $loads = [];
 
+    /** @var WeakMap<ChainLoader, list<LoaderInterface>> */
+    private static WeakMap $chains;
+
+    public static function children(ChainLoader $loader): array
+    {
+        return self::$chains[$loader] ?? [];
+    }
+
     public static function register(): void
     {
         $prepared = new WeakMap();
+        self::$chains = new WeakMap();
+        // Observe composition without calling getLoaders(), which can consume
+        // an application's lazy iterator before Twig ever uses the chain.
+        $composed = static function (ChainLoader $loader, array $params): void {
+            if (is_array($params[0] ?? null)) {
+                self::$chains[$loader] = $params[0];
+            }
+        };
         $enter = static function (): void {
             self::$loads[] = null;
         };
@@ -51,7 +67,10 @@ final class TwigLoaderHooks
                 TwigExecution::of($result)->inheritFrom(TwigExecution::of($caller));
             } elseif ($selection !== null) {
                 $template = $result instanceof TemplateWrapper ? $result->unwrap($caller) : $result;
-                TwigExecution::of($template)->select(...$selection);
+                $target = TwigExecution::of($template);
+                if (!$caller instanceof Template || !TwigExecution::of($caller)->bind($target, $selection[1])) {
+                    $target->select(...$selection);
+                }
             }
         };
 
@@ -66,6 +85,7 @@ final class TwigLoaderHooks
         if (!function_exists('OpenTelemetry\\Instrumentation\\hook')
             || !hook(Environment::class, 'load', $enter, $leave)
             || !hook(Template::class, 'load', $enter, $leave)
+            || !hook(ChainLoader::class, '__construct', post: $composed)
             || !hook(LoaderInterface::class, 'getCacheKey', post: $resolved)
             || !hook(LoaderInterface::class, 'getSourceContext', post: $resolved)
             || !hook(Environment::class, 'compileSource', $compile)) {

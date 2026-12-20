@@ -20,12 +20,18 @@ const block = scenario.startsWith('block-');
 const dispatch = block || scenario.startsWith('macro-');
 const reverse = scenario.endsWith('-filesystem.twig');
 const owner = scenario === 'macro-owner.twig';
-const expected = dispatch ? { covered: reverse ? 1 : owner ? 6 : block ? 3 : 2, total: owner ? 29 : block ? 26 : 25 }
-    : embeds ? { covered: nested ? 8 : 4, total: nested ? 29 : 25 } : twig
-    ? { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) }
-    : { covered: 14, total: 20 };
+const expected = expectedTotals();
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
+
+function expectedTotals() {
+    if (owner) return { covered: 6, total: 29 };
+    if (block) return { covered: reverse ? 1 : 3, total: 26 };
+    if (dispatch) return { covered: reverse ? 1 : 2, total: 25 };
+    if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
+    if (!twig) return { covered: 14, total: 20 };
+    return { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) };
+}
 
 function checkDispatch(pageText, hits, failures) {
     const text = pageText.trim().replace(/\s+/g, ' ');
