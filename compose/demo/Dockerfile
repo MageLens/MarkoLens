@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-# Match MageLens's pinned Chrome for Testing in both native runners.
 FROM composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 AS chrome
 ARG TARGETARCH
 RUN set -eu; case "$TARGETARCH" in \

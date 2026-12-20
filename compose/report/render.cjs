@@ -4,70 +4,117 @@
 
 const { readFileSync, writeFileSync } = require('node:fs');
 const core = require('@magelens/core/shared-coverage/v1');
-const { scopedFile } = require('./magelens/combined-report/data.cjs');
-const { writeTree } = require('./magelens/combined-report/index.cjs');
 
 const output = process.argv[2] ?? '/output';
 const { files, php, javascript, sources } = JSON.parse(readFileSync(0, 'utf8'));
-const source = path => sources[path];
+const listing = [];
+const rows = [];
+const scripts = {};
+const guide = [
+    'PHP counts executable lines. JavaScript statements and template expressions count on their starting lines.',
+    'Each source line counts once. Directory totals include every file below the directory.'
+];
+const lineMap = file => ({
+    lines: new Map(Object.entries(file.lines).map(([number, hits]) => [Number(number), { hits }]))
+});
+const metricCell = ({ covered, total }) => ({ metric: core.metric(covered, total) });
+const heading = label => ({ label, span: 3 });
 
-function lineFiles (scope, type, extension) {
-    return Object.entries(scope).map(([path, file]) => {
-        const lines = new Map(Object.entries(file.lines).map(([number, hits]) => [Number(number), { hits }]));
-        return scopedFile({ path, extension, warnings: [] }, { [type]: { lines } });
+function counterTable (counters) {
+    if (!counters?.length) return '';
+    const content = core.render('table', {
+        headings: ['Unit', 'Name', 'Original location', 'Hits'].map(label => ({ label })),
+        rows: counters.map(({ kind, label, line, column, hits }) => ({
+            heading: { label: kind },
+            cells: [{ text: label }, { text: line ? [line, column].filter(Boolean).join(':') : 'Unmapped',
+                href: line ? '#L' + line : undefined }, { text: hits }]
+        }))
+    });
+    return core.render('details', { title: 'Executable units', content });
+}
+
+function writeSource (entry, { lines, metrics, counters }) {
+    const parts = entry.path.split('/');
+    const counts = { ...metrics, Lines: entry };
+    const table = core.render('table', {
+        headings: [{ label: 'Name', className: 'name' }, ...Object.keys(counts).map(heading)],
+        rows: [{ heading: { label: 'Total' }, cells: Object.values(counts).map(metricCell) }]
+    });
+    core.writePage(output, 'combined/' + entry.href, {
+        title: entry.path, heading: parts.at(-1), style: 'report.css',
+        breadcrumbs: [
+            { label: 'Coverage report', href: '../index.html#by-directory' },
+            { label: 'Project root', href: 'index.html' },
+            ...parts.slice(0, -1).map((label, index) => ({
+                label, href: 'index.html#' + encodeURIComponent(parts.slice(0, index + 1).join('/'))
+            }))
+        ],
+        body: table + core.renderSource(sources[entry.path], lines) + counterTable(counters)
     });
 }
 
-const scripts = Object.entries(javascript).map(([path, file]) => {
-    const js = core.adapters.javascript(file.data);
-    if (js.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
-    return scopedFile({ path, extension: 'js', warnings: [] }, { js });
-});
-const templateFiles = lineFiles(files, 'template', 'html');
-const phpFiles = lineFiles(php, 'php', 'php');
+function directory (entries, embedded = false) {
+    return core.renderDirectory({
+        embedded, guide, directories: [...core.hierarchy.directoryTotals(entries).values()],
+        files: embedded ? entries.map(file => ({ ...file, href: 'combined/' + file.href })) : entries
+    });
+}
+
+function writeListing (name, title, intro, entries) {
+    core.writePage(output, 'combined/' + name, {
+        title, style: 'report.css', scripts: ['tree.js'],
+        breadcrumbs: [{ label: 'Coverage report', href: '../index.html' }],
+        body: core.render('overview', { intro }) + directory(entries)
+    });
+}
+
+function language (key, label, scope, intro) {
+    const entries = [];
+    const totals = { covered: 0, total: 0 };
+    for (const [path, file] of Object.entries(scope)) {
+        const view = key === 'js' ? core.adapters.javascript(file.data) : lineMap(file);
+        if (view.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
+        const entry = {
+            path, extension: key === 'template' ? 'html' : key, href: 'source-' + (listing.length + 1) + '.html',
+            ...core.hierarchy.lineTotals(view.lines)
+        };
+        // All directories link to the same copy of the original source.
+        writeSource(entry, view);
+        listing.push(entry);
+        entries.push(entry);
+        const metric = view.metrics?.Statements ?? entry;
+        totals.covered += metric.covered;
+        totals.total += metric.total;
+        if (key === 'js') scripts[path] = {
+            sha256: file.sha256,
+            lines: Object.fromEntries([...view.lines].map(([line, unit]) => [line, unit.hits])),
+            metrics: view.metrics, counters: view.counters
+        };
+    }
+    const name = 'language-' + key + '.html';
+    if (entries.length) writeListing(name, label, intro, entries);
+    const heading = entries.length ? { label, href: 'combined/' + name } : { label, note: 'No eligible files' };
+    rows.push({ heading, cells: [metricCell(totals)] });
+    return totals;
+}
 
 core.writeStyles(output + '/combined');
 core.writeTreeScript(output + '/combined/tree.js');
-const rows = [];
-function language (key, label, entries, note) {
-    const href = 'combined/language-' + key + '.html';
-    let metric = { covered: 0, total: 0 };
-    if (entries.length) {
-        const view = writeTree(entries, source, { directory: output, target: href, title: label, mode: 'language', intro: note });
-        const { covered, total } = view.directories.get('');
-        metric = { covered, total };
-        if (key === 'js') metric = core.adapters.countUnits(entries.flatMap(file => Object.values(javascript[file.path].data.s)));
-    }
-    const heading = entries.length ? { label, href } : { label, note: 'No eligible files' };
-    rows.push({ heading, cells: [{ metric: core.metric(metric.covered, metric.total) }] });
-    return metric;
-}
-
-const phpTotals = language('php', 'PHP lines', phpFiles, 'Each executable line reached during HTTP requests counts once.');
-const jsTotals = language('js', 'JavaScript statements', scripts,
+const phpTotals = language('php', 'PHP lines', php, 'Each executable line reached during HTTP requests counts once.');
+const jsTotals = language('js', 'JavaScript statements', javascript,
     'The overview counts statements. The directory groups them by starting line. Open a file to see statement, function and branch hits.');
-const totals = language('template', 'Template lines', templateFiles, 'Twig or Latte expressions executed during HTTP requests.');
-const tree = writeTree([...templateFiles, ...phpFiles, ...scripts], source, {
-    directory: output, target: 'combined/index.html', mode: 'directory', title: 'Coverage by directory'
-});
+const totals = language('template', 'Template lines', files, 'Twig or Latte expressions executed during HTTP requests.');
+writeListing('index.html', 'Coverage by directory', '', listing);
 core.writePage(output, 'index.html', {
-    title: 'MarkoLens coverage report',
-    style: 'combined/report.css',
-    scripts: ['combined/tree.js'],
+    title: 'MarkoLens coverage report', style: 'combined/report.css', scripts: ['combined/tree.js'],
     body: core.render('overview', {
         sections: [{
             id: 'by-language', title: 'Coverage by language', open: true,
             content: core.render('table', {
-                label: 'Coverage by language', headings: [{ label: 'Measurement', className: 'name' }, { label: 'Coverage', span: 3 }], rows
+                label: 'Coverage by language', headings: [{ label: 'Measurement', className: 'name' }, heading('Coverage')], rows
             })
         }, {
-            id: 'by-directory', title: 'Coverage by directory', open: true,
-            content: core.renderDirectory({
-                embedded: true, directories: [...tree.directories.values()],
-                files: tree.files.map(file => ({ ...file, href: 'combined/' + file.href })),
-                guide: ['PHP counts executable lines. JavaScript statements and template expressions count on their starting lines.',
-                    'Each source line counts once. Directory totals include every file below the directory.']
-            })
+            id: 'by-directory', title: 'Coverage by directory', open: true, content: directory(listing, true)
         }],
         links: [{ label: 'Coverage summary (JSON)', href: 'coverage-summary.json' }]
     })
@@ -76,13 +123,6 @@ core.writePage(output, 'index.html', {
 // Preserve the original template-only keys for existing consumers.
 const summary = {
     totals, files, php: { totals: phpTotals, files: { ...php } },
-    javascript: {
-        totals: jsTotals,
-        files: Object.fromEntries(scripts.map(({ path, dimensions: { js } }) => [path, {
-            sha256: javascript[path].sha256,
-            lines: Object.fromEntries([...js.lines].map(([line, entry]) => [line, entry.hits])),
-            metrics: js.metrics, counters: js.counters
-        }]))
-    }
+    javascript: { totals: jsTotals, files: scripts }
 };
 writeFileSync(output + '/coverage-summary.json', JSON.stringify(summary, null, 2) + '\n');

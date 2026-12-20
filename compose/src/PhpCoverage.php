@@ -9,6 +9,12 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
+use PhpToken;
+use SebastianBergmann\CodeCoverage\CodeCoverage;
+use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
+use SebastianBergmann\CodeCoverage\Driver\Selector;
+use SebastianBergmann\CodeCoverage\Filter;
+
 final class PhpCoverage
 {
     public static function collect(array $inventory): array
@@ -24,26 +30,47 @@ final class PhpCoverage
         return $files;
     }
 
-    public static function report(array $inventory, array $hits): array
+    public static function report(array $inventory, array $hits, array $sources): array
     {
         if (!$inventory) return [];
         require __DIR__ . '/vendor/autoload.php';
-        require __DIR__ . '/report-data.php';
-        $root = getcwd();
-        $scope = $hashes = $merged = $files = [];
-        foreach ($inventory as $file => $digest) {
-            $path = "$root/$file";
-            $scope[$path] = $hashes["src/$file"] = $digest;
-            if (isset($hits[$file])) $merged[$path] = $hits[$file];
-            $files[$file] = ['sha256' => $digest, 'lines' => (object) []];
+        $filter = new Filter();
+        $raw = [];
+        foreach ($inventory as $file => $_) {
+            $path = getcwd() . '/' . $file;
+            $filter->includeFile($path);
+            if (isset($hits[$file])) $raw[$path] = $hits[$file];
         }
-        // Use the same executable ranges, token filtering and uncovered-file discovery as MageLens.
-        $report = \applicationPhpReportData($scope, $merged, $hashes, 'HTTP', $root, $root);
-        foreach ($report->getData()->lineCoverage() as $path => $lines) {
-            $file = substr($path, strlen($root) + 1);
+        $coverage = new CodeCoverage((new Selector())->forLineCoverage($filter), $filter);
+        $coverage->includeUncoveredFiles();
+        $coverage->append(RawCodeCoverageData::fromLineCoverage($raw), 'HTTP');
+
+        $measured = $coverage->getData()->lineCoverage();
+        $files = [];
+        foreach ($inventory as $file => $digest) {
+            $lines = [];
+            $code = self::phpLines($sources[$file]);
+            foreach ($measured[getcwd() . '/' . $file] ?? [] as $line => $tests) {
+                if ($tests !== null && isset($code[$line])) $lines[$line] = (int) (bool) $tests;
+            }
             ksort($lines);
-            $files[$file]['lines'] = (object) array_map(static fn(?array $tests) => (int) (bool) $tests, $lines);
+            $files[$file] = ['sha256' => $digest, 'lines' => (object) $lines];
         }
         return $files;
+    }
+
+    // Expanded executable ranges can span comments and literal HTML in mixed PHP files.
+    private static function phpLines(string $source): array
+    {
+        $lines = [];
+        foreach (PhpToken::tokenize(str_replace(["\r\n", "\r"], "\n", $source)) as $token) {
+            if ($token->is([T_INLINE_HTML, T_OPEN_TAG, T_CLOSE_TAG, T_COMMENT, T_DOC_COMMENT, T_WHITESPACE])) {
+                continue;
+            }
+            foreach (explode("\n", $token->text) as $offset => $text) {
+                if (trim($text) !== '') $lines[$token->line + $offset] = true;
+            }
+        }
+        return $lines;
     }
 }

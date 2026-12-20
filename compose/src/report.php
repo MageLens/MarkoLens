@@ -54,17 +54,19 @@ if (!$requests) {
     throw new RuntimeException('No HTTP requests recorded. Visit the application first.');
 }
 
-$php = PhpCoverage::report($inventory['php'], $merged);
 $javascript = JavaScript::report($inventory['assets']);
 $sources = [];
-foreach ($files + $php + $javascript as $path => $file) {
+$digests = array_map(static fn(array $file) => $file['sha256'], $files + $javascript);
+foreach ($digests + $inventory['php'] as $path => $digest) {
     $source = Coverage::projectPath($path) === $path ? file_get_contents($path) : false;
-    if ($source === false || hash('sha256', $source) !== $file['sha256']) {
-        $type = isset($files[$path]) ? 'Template' : (isset($php[$path]) ? 'PHP' : 'JavaScript');
+    if ($source === false || hash('sha256', $source) !== $digest) {
+        $type = isset($files[$path]) ? 'Template' : (isset($inventory['php'][$path]) ? 'PHP' : 'JavaScript');
         throw new RuntimeException("$type changed during coverage: $path. Recreate the container.");
     }
     $sources[$path] = $source;
 }
+
+$php = PhpCoverage::report($inventory['php'], $merged, $sources);
 
 // Give the offline renderer the exact sources we verified, without mounting the application there.
 echo json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
