@@ -8,10 +8,12 @@
 declare(strict_types=1);
 
 use MageLens\TwigCodeCoverage\TemplateParser;
+use Marko\View\Latte\ModuleLoader as LatteModuleLoader;
 use Marko\View\TemplateResolverInterface;
 use Marko\View\Twig\ModuleLoader;
 use Marko\View\ViewInterface;
 use MarkoLens\Coverage;
+use MarkoLens\LatteCoverage;
 use MarkoLens\TwigIncludeCalls;
 use Twig\{Environment, TwigFilter, TwigFunction, TwigTest};
 
@@ -26,8 +28,6 @@ $view = $app->container->get(ViewInterface::class);
 $engine = $coverage->engineFor($view) ?? $app->container->get($coverage->engineClass);
 $resolver = $app->container->get(TemplateResolverInterface::class);
 
-// Discard lines collected while application boot callbacks warmed the cache.
-Coverage::takeLines();
 $twig = null;
 if ($engine instanceof Environment) {
     // Named renderers can register callables that the default view doesn't know.
@@ -40,6 +40,11 @@ if ($engine instanceof Environment) {
     $moduleLoader = new ModuleLoader($resolver);
     $twig = new TemplateParser($engine);
     $includes = TwigIncludeCalls::register($engine);
+} else {
+    // Keep the view's compiler settings and extensions. Changing the loader
+    // on a copy leaves the shared engine intact even if compilation throws.
+    $engine = clone $engine;
+    $engine->setLoader(new LatteModuleLoader($resolver));
 }
 $files = [];
 foreach (templateNames($resolver, $app->modules) as $name) {
@@ -67,8 +72,8 @@ foreach (templateNames($resolver, $app->modules) as $name) {
         ksort($lines);
         $files[$path] = ['sha256' => $map['fingerprint'], 'lines' => $lines];
     } else {
-        $engine->compile($name);
-        $files[$path] = ['sha256' => hash_file('sha256', $path), 'lines' => Coverage::takeLines()];
+        $lines = LatteCoverage::linesFor($engine, $name, $path);
+        $files[$path] = ['sha256' => hash_file('sha256', $path), 'lines' => $lines];
     }
 }
 if (!$files) {

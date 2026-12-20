@@ -13,28 +13,12 @@ use RuntimeException;
 
 final class Coverage
 {
-    /** @var array<int, int> Lines discovered by the compiler, including unexecuted branches. */
-    private static array $lines = [];
-
     /** @var array<string, array<int, int>>|null Counters are inactive during boot. */
     private static ?array $hits = null;
 
     public static function beginRequest(): void
     {
         self::$hits = [];
-    }
-
-    public static function addLine(int $line): void
-    {
-        self::$lines[$line] = 0;
-    }
-
-    public static function takeLines(): array
-    {
-        $lines = self::$lines;
-        self::$lines = [];
-        ksort($lines);
-        return $lines;
     }
 
     /** Always true so an inline condition probe preserves short-circuit evaluation. */

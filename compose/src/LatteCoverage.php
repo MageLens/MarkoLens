@@ -13,17 +13,44 @@ use Latte\Compiler\{Node, NodeTraverser};
 use Latte\Compiler\Nodes\{AuxiliaryNode, FragmentNode, PrintNode, TemplateNode};
 use Latte\Compiler\Nodes\Html\ExpressionAttributeNode;
 use Latte\Engine;
-use Latte\Essential\Nodes\{ForNode, ForeachNode, IfNode, IncludeFileNode};
+use Latte\Essential\Nodes\{
+    ForNode, ForeachNode, IfNode, IncludeFileNode, IterateWhileNode, NAttrNode, NClassNode, WhileNode
+};
 use Latte\Extension;
 use Marko\View\Latte\ModuleLoader;
 use RuntimeException;
 
 use function OpenTelemetry\Instrumentation\hook;
 
+final class LatteLineMap
+{
+    public ?string $path = null;
+
+    /** @var array<int, int> */
+    public array $lines = [];
+}
+
 final class LatteCoverage extends Extension
 {
-    /** @var list<array{loader: ?ModuleLoader, name: string, file?: string}> */
+    /** @var list<array{loader: ?ModuleLoader, name: string, file?: string, map: ?LatteLineMap}> */
     private static array $compiling = [];
+    private static ?LatteLineMap $nextMap = null;
+
+    /** @return array<int, int> */
+    public static function linesFor(Engine $engine, string $name, string $path): array
+    {
+        $map = self::$nextMap = new LatteLineMap();
+        try {
+            $engine->compile($name);
+        } finally {
+            self::$nextMap = null;
+        }
+        if ($map->path !== $path) {
+            throw new RuntimeException("Latte compiled a different source for $name than the inventoried file $path");
+        }
+        ksort($map->lines);
+        return $map->lines;
+    }
 
     public static function register(): void
     {
@@ -32,14 +59,17 @@ final class LatteCoverage extends Extension
         $cache = static function (Engine $engine, array $params, ?string $hash): ?string {
             return $hash !== null && $engine->getLoader() instanceof ModuleLoader ? $hash . '_markolens' : $hash;
         };
-        // A compiler pass has no template name. Keep the matching resolution
-        // only for this compile, including when a nested compile throws.
+        // A compiler pass has no template name. A nested compile needs its
+        // own frame even if it uses the same engine, loader and name.
         $begin = static function (Engine $engine, array $params): void {
+            $map = self::$nextMap;
+            self::$nextMap = null;
             self::prepare($engine);
             $loader = $engine->getLoader();
             self::$compiling[] = [
                 'loader' => $loader instanceof ModuleLoader ? $loader : null,
                 'name' => $params[0],
+                'map' => $map,
             ];
         };
         $end = static function (): void {
@@ -67,7 +97,6 @@ final class LatteCoverage extends Extension
     {
         if ($engine->getLoader() instanceof ModuleLoader
             && !array_any($engine->getExtensions(), static fn (Extension $extension) => $extension instanceof self)) {
-            $engine->setCacheDirectory(getcwd() . '/storage/markolens/compiled');
             $engine->addExtension(new self());
         }
     }
@@ -81,16 +110,24 @@ final class LatteCoverage extends Extension
             }
             $path = Coverage::projectPath($source['file'] ?? '')
                 ?? throw new RuntimeException("Cannot identify a project template: {$source['name']}");
+            $map = $source['map'];
+            if ($map !== null) {
+                $map->path = $path;
+            }
             $literal = var_export($path, true);
-            (new NodeTraverser())->traverse($template, leave: static function (Node $node) use ($literal): Node {
+            (new NodeTraverser())->traverse($template, leave: static function (Node $node) use ($literal, $map): Node {
                 if ($node instanceof PrintNode || $node instanceof ExpressionAttributeNode
+                    || $node instanceof NAttrNode || $node instanceof NClassNode
                     || $node instanceof IfNode || $node instanceof ForNode
+                    || $node instanceof WhileNode || $node instanceof IterateWhileNode
                     || $node instanceof ForeachNode || $node instanceof IncludeFileNode) {
                     $line = $node instanceof ExpressionAttributeNode
                         ? ($node->value->position ?? $node->position)->line
                         : $node->position->line;
-                    $probe = new AuxiliaryNode(static function () use ($literal, $line): string {
-                        Coverage::addLine($line);
+                    $probe = new AuxiliaryNode(static function () use ($literal, $line, $map): string {
+                        if ($map !== null) {
+                            $map->lines[$line] = 0;
+                        }
                         return "\\MarkoLens\\Coverage::hit($literal, $line);\n";
                     });
                     return new FragmentNode([$probe, $node]);

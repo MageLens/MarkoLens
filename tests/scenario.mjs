@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -301,6 +302,7 @@ try {
     let missedNotices = 0;
     for (const { path, href } of data.files) {
         const source = readFileSync(resolve(baseline, 'fixture', path), 'utf8');
+        assert.equal(files[path].sha256, createHash('sha256').update(source).digest('hex'), path);
         const lastLine = source.replace(/\n$/, '').split('\n').length;
         for (const line of Object.keys(files[path].lines)) {
             assert.ok(line >= 1 && line <= lastLine, `Invalid source line ${path}:${line}`);
