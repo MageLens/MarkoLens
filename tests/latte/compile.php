@@ -54,6 +54,10 @@ $engine = new class extends Engine {
 
     public function generate(TemplateNode $node, string $name): string
     {
+        if ($name === 'catalog::partial') {
+            // Both the chosen partial and the shifted previews use separate generators.
+            return (new Engine())->setLoader($this->getLoader())->generate($node, $name);
+        }
         if ($name === 'catalog::index') {
             // Discard the dynamic version and return a static replacement.
             parent::generate($node, $name);
@@ -77,7 +81,7 @@ foreach (['catalog::unused' => 'partial.latte', 'catalog::footer' => 'footer.lat
     }
 }
 if (LatteCoverage::linesFor($engine, 'catalog::partial', "$views/partial.latte") !== [1 => 0]) {
-    throw new LogicException('Inventory included lines from the discarded compile');
+    throw new LogicException('Expected only line 1 from the delegated partial');
 }
 if (LatteCoverage::linesFor($engine, 'catalog::unused', "$views/unused.latte") !== [6 => 0]) {
     throw new LogicException('Inventory lost the tree generated directly by the override');

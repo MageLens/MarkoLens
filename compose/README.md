@@ -48,7 +48,7 @@ Latte keeps the application's cache directory, auto-refresh setting and choice t
 
 For inventory, MarkoLens copies the configured Latte engine and installs a module loader using the default Marko resolver on that copy. The shared engine keeps its original loader. Each inventory compile collects only its own executable lines and verifies the resolved source path. Templates compiled by an extension during that compile get their own inventory entries when the resolver lists them.
 
-Latte subclasses can override `compile($name)` and return the PHP from `parent::compile($name)` unchanged. Inventory counts the probes Latte emits while generating that PHP. A compiler pass can clone the syntax tree, and an override can inspect another tree or compile the same name recursively. Overrides that rewrite the generated PHP are outside the tested configuration.
+Latte subclasses can override `compile($name)` and return the PHP from `parent::compile($name)` unchanged. Inventory counts the probes emitted for that PHP, even when a second engine handles `generate()`. A compiler pass can clone the syntax tree, and an override can inspect another tree or compile the same name recursively. Overrides that rewrite the generated PHP are outside the tested configuration.
 
 Twig keeps the application's loaders and their order. Controllers can inspect a `ChainLoader`, add loaders or build a new chain around a saved Marko loader after boot. MarkoLens observes which loader supplies a cache key or source during each load. When an earlier theme loader serves a template, the corresponding Marko file stays uncovered.
 

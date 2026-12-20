@@ -38,12 +38,13 @@ final class LatteInventory
     /** @var array<string, LatteLineMap> Maps keyed by the PHP returned by generate(). */
     public array $maps = [];
 
-    public function __construct(private readonly Engine $engine, private readonly string $name) {}
+    public function __construct(private readonly string $name) {}
 
-    public function begin(Engine $engine, string $name, ?string $path): void
+    public function begin(string $name, ?string $path): void
     {
-        // A static template has a source even when it emits no probes.
-        $this->generating[] = $engine === $this->engine && $name === $this->name && $path !== null
+        // The compiling engine can delegate generation to another engine.
+        // Keep the resolved source even if the template emits no probes.
+        $this->generating[] = $name === $this->name && $path !== null
             ? new LatteLineMap($path) : null;
     }
 
@@ -63,7 +64,7 @@ final class LatteInventory
     {
         $map = array_pop($this->generating);
         if ($php !== null && $map !== null) {
-            // A generate() override can return its parent's PHP unchanged.
+            // The inner generator finishes first. Its caller may just return that PHP.
             $this->maps[$php] ??= $map;
         }
     }
@@ -79,7 +80,7 @@ final class LatteCoverage extends Extension
     public static function linesFor(Engine $engine, string $name, string $path): array
     {
         $previous = self::$inventory;
-        self::$inventory = new LatteInventory($engine, $name);
+        self::$inventory = new LatteInventory($name);
         try {
             // A recursive compile can generate other PHP for this same name.
             $php = $engine->compile($name);
@@ -119,7 +120,7 @@ final class LatteCoverage extends Extension
         $generating = static function (Engine $engine, array $params): void {
             $source = end(self::$compiling);
             $path = $source && $source['name'] === $params[1] ? ($source['path'] ?? null) : null;
-            self::$inventory?->begin($engine, $params[1], $path);
+            self::$inventory?->begin($params[1], $path);
         };
         $generated = static function (Engine $engine, array $params, ?string $php): void {
             self::$inventory?->finish($php);

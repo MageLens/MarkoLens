@@ -164,6 +164,8 @@ return [
 
         if ($config->has('catalog.override_compile')) {
             $engine = new class extends Engine {
+                private bool $delegate = true;
+
                 public function compile(string $name): string
                 {
                     if (isset($_GET['cached'])) {
@@ -175,6 +177,16 @@ return [
                         $this->applyPasses($node);
                     }
                     return parent::compile($name);
+                }
+
+                public function generate(TemplateNode $node, string $name): string
+                {
+                    if ($this->delegate && $name === 'catalog::index') {
+                        $generator = clone $this;
+                        $generator->delegate = false;
+                        return $generator->generate($node, $name);
+                    }
+                    return parent::generate($node, $name);
                 }
             };
             $engine->addExtension(new class extends Extension {
