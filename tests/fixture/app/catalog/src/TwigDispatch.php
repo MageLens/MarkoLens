@@ -97,6 +97,7 @@ final class TwigDispatch
             'theme' => new ChainLoader([new FilesystemLoader(dirname(__DIR__, 3) . '/email'), $original]),
             'nested' => new ChainLoader([new ChainLoader([$original])]),
             'override' => new ChainLoader([$theme, $original]),
+            'appended' => new ChainLoader(),
             default => new ChainLoader([$original]),
         };
         if ($variant === 'before') {
@@ -104,10 +105,13 @@ final class TwigDispatch
         }
         $saved = $twig->load('catalog::footer');
         $twig->setLoader($chain);
+        if ($variant === 'appended') {
+            $chain->addLoader($original);
+        }
         if ($variant === 'override' && $twig->render('catalog::footer') !== 'Theme footer') {
             throw new LogicException('Expected the theme to win a new lookup');
         }
-        if ($variant === 'temporary') {
+        if ($variant === 'temporary' || $variant === 'appended') {
             $file = $original->getCacheKey('catalog::footer');
             try {
                 $twig->setLoader(new FilesystemLoader(dirname($file), dirname(__DIR__, 3) . '/public'));

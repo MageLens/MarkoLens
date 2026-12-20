@@ -82,7 +82,7 @@ TWIG
         extension=twig
         echo "<?php return ['restore_loader' => true, 'wrapper' => '$scenario'];" > "$work/fixture/config/catalog.php"
         queries+=('?chain=theme' '?chain=nested&direct=1' '?chain=before' '?chain=override&direct=1'
-            '?chain=temporary&direct=1' '?chain=plain')
+            '?chain=temporary&direct=1' '?chain=appended&direct=1' '?chain=plain')
         sed "s/include('catalog::footer')/include(footer)/" tests/fixture/app/catalog/resources/views/index.twig > "$views/index.twig"
     elif [[ $scenario == *embed.twig ]]; then
         extension=twig
