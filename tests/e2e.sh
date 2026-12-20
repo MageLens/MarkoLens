@@ -181,15 +181,17 @@ TWIG
 TWIG
         elif [[ $scenario == macro-block-* ]]; then
             cat > "$views/index.twig" <<'TWIG'
-{% macro card(shop) %}
+{% macro card(shop, outer) %}
+{% set other = block('external', outer) %}
 {{ block('panel') }}
 {% endmacro %}
 {% if not available %}
+{% block external %}{{ outer }}{% endblock %}
 {% block panel %}{{ block('detail') }}{% endblock %}
 {% block detail %}<small>{{ shop }}</small>{% endblock %}
 {% endif %}
 {% import inner as preview %}
-{{ preview.card(shop) }}
+{{ preview.card(shop, outer) }}
 <h1>{{ title }}</h1>
 TWIG
         elif [[ $scenario == macro-inline-* ]]; then
@@ -282,6 +284,7 @@ TWIG
         elif [[ $scenario == email-lines.latte ]]; then
             echo 'Email {$notice}' > "$views/unused.email.latte"
         elif [[ $scenario == email-same.latte ]]; then
+            queries+=('?retained=1')
             printf '\n\n\n\n\nEmail {$notice}\n' > "$views/unused.email.latte"
         fi
     elif [[ $scenario == *-first.twig ]]; then

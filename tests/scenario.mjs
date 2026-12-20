@@ -42,7 +42,7 @@ function expectedTotals() {
     if (imports) return { covered: imports.lines.length + 1 + Number(imports.calls > 0), total: 22 + imports.lines.length };
     if (owner) return { covered: 6, total: 29 };
     if (block) return { covered: reverse ? 1 : 3, total: 26 };
-    if (macroBlock) return { covered: 3, total: 28 };
+    if (macroBlock) return { covered: reverse ? 3 : 4, total: 29 };
     if (inlineMacros) return { covered: 1, total: 25 };
     if (dispatch) return { covered: reverse ? 1 : 2, total: 25 };
     if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
@@ -98,7 +98,7 @@ function checkDispatch(pageText, hits, failures) {
     const title = reverse ? 0 : hits;
     let index = { 2: inner, 5: outer, 6: title };
     if (block) index = { 1: outer, 3: inner, 6: outer, 7: title };
-    if (macroBlock) index = { 2: inner, 4: outer, 5: inner, 6: inner, 9: outer, 10: title };
+    if (macroBlock) index = { 3: inner, 5: outer, 6: outer, 7: inner, 8: inner, 11: outer, 12: title };
     if (inlineMacros) index = { 1: inner, 2: title, 3: 0 };
     if (owner) Object.assign(index, { 7: hits, 8: 4 * hits, 9: hits, 10: 2 * hits });
     checkIndex(index, { 2: 0, 4: 0 }, expected);

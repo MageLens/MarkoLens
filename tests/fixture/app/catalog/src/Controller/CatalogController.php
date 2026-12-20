@@ -67,9 +67,15 @@ final class CatalogController
                 ? $this->container->get('catalog.message')
                 : ($repository ? 'catalog::footer' : 'catalog::unused');
             $params = ['available' => false, 'notice' => 'Today'];
-            $message = $alternate instanceof Environment
-                ? $alternate->render($template, $params)
-                : $alternate->renderToString($template, $params);
+            if ($alternate instanceof Environment) {
+                $message = $alternate->render($template, $params);
+            } elseif (isset($_GET['retained'])) {
+                $saved = $alternate->createTemplate($template, $params);
+                $alternate->setLoader($this->container->get(Engine::class)->getLoader());
+                $message = $saved->capture(fn () => $saved->render());
+            } else {
+                $message = $alternate->renderToString($template, $params);
+            }
             if (trim($message) !== ($repository ? '<input value="Today">' : 'Email Today')) {
                 throw new \LogicException('The alternate resolver rendered the wrong file');
             }
