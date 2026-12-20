@@ -71,7 +71,7 @@ TWIG
 TWIG
             if [[ $scenario == macro-owner.twig ]]; then
                 cat >> "$views/index.twig" <<'TWIG'
-{% block owner %}{{ title }}{% endblock %}
+{% block owner %}{% import _self as preview %}{{ preview.label(title) }}{% endblock %}
 {% macro label(title) %}{{ title }}{% endmacro %}
 {{ _self.label(title) }}
 {{ preview.card(_self.label(shop)) }}
