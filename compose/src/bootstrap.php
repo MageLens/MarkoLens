@@ -8,10 +8,8 @@
 declare(strict_types=1);
 
 use Composer\Autoload\ClassLoader;
-use Latte\Engine;
 use Marko\Core\Application;
-use Marko\View\Latte\ModuleLoader as LatteModuleLoader;
-use MarkoLens\{EngineCoverage, LatteCoverage, LatteCoverageLoader};
+use MarkoLens\EngineCoverage;
 use Twig\Environment;
 
 $root = getcwd();
@@ -27,21 +25,6 @@ if ($coverage->engineClass === Environment::class) {
     $loader = new ClassLoader();
     $loader->addPsr4('MageLens\\TwigCodeCoverage\\', __DIR__ . '/twig-code-coverage');
     $loader->register(prepend: true);
-} else {
-    // Prebuilt services registered with instance() bypass createProxy, including named bindings.
-    foreach ($app->container->resolvedInstances() as $instance) {
-        $coverage->observe($instance);
-    }
-    $cache = $root . '/storage/markolens/compiled';
-    $coverage->start(static function (Engine $engine) use ($cache): void {
-        $loader = $engine->getLoader();
-        if (!$loader instanceof LatteModuleLoader) {
-            return;
-        }
-        $engine->setLoader(new LatteCoverageLoader($loader));
-        $engine->setCacheDirectory($cache);
-        $engine->addExtension(new LatteCoverage());
-    });
 }
 
 return [$app, $coverage];

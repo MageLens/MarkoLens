@@ -15,95 +15,83 @@ use Latte\Compiler\Nodes\Html\ExpressionAttributeNode;
 use Latte\Engine;
 use Latte\Essential\Nodes\{ForNode, ForeachNode, IfNode, IncludeFileNode};
 use Latte\Extension;
-use Latte\Loader;
-use Latte\Runtime\Template;
 use Marko\View\Latte\ModuleLoader;
 use RuntimeException;
-use WeakMap;
 
 use function OpenTelemetry\Instrumentation\hook;
 
-// Latte chooses the compiled PHP class before running compiler passes. The
-// same file can also be rendered through FileLoader on this very engine.
-final readonly class LatteCoverageLoader implements Loader
-{
-    public function __construct(public ModuleLoader $loader) {}
-
-    public function getUniqueId(string $name): string
-    {
-        return 'markolens:' . $this->loader->getUniqueId($name);
-    }
-
-    public function getContent(string $name): string
-    {
-        return $this->loader->getContent($name);
-    }
-
-    public function getReferredName(string $name, string $referringName): string
-    {
-        return $this->loader->getReferredName($name, $referringName);
-    }
-}
-
 final class LatteCoverage extends Extension
 {
-    /** @var WeakMap<Template, string> */
-    private static WeakMap $sources;
+    /** @var list<array{loader: ?ModuleLoader, name: string, file?: string}> */
+    private static array $compiling = [];
 
     public static function register(): void
     {
-        // Latte asks the loader for the physical cache identity even on a
-        // cache hit. Observe Marko's answer before our cache prefix is added.
-        self::$sources = new WeakMap();
-        $files = new WeakMap();
-        $resolved = static function (ModuleLoader $loader, array $params, ?string $file) use ($files): void {
-            if ($file !== null) {
-                $files[$loader] ??= [];
-                $files[$loader][$params[0]] = $file;
-            }
+        // The same engine can load one file through Marko and FileLoader.
+        // Separate the compiled classes without changing either loader or its ID.
+        $cache = static function (Engine $engine, array $params, ?string $hash): ?string {
+            return $hash !== null && $engine->getLoader() instanceof ModuleLoader ? $hash . '_markolens' : $hash;
         };
-        $created = static function (Engine $engine, array $params, ?Template $template) use ($files): void {
+        // A compiler pass has no template name. Keep the matching resolution
+        // only for this compile, including when a nested compile throws.
+        $begin = static function (Engine $engine, array $params): void {
+            self::prepare($engine);
             $loader = $engine->getLoader();
-            if ($loader instanceof LatteCoverageLoader) {
-                $loader = $loader->loader;
-            }
-            if ($template !== null && $loader instanceof ModuleLoader) {
-                self::$sources[$template] = Coverage::projectPath($files[$loader][$template->getName()] ?? '') ?? '';
+            self::$compiling[] = [
+                'loader' => $loader instanceof ModuleLoader ? $loader : null,
+                'name' => $params[0],
+            ];
+        };
+        $end = static function (): void {
+            array_pop(self::$compiling);
+        };
+        // Observe the resolver call made by getContent(). Cache IDs may be opaque.
+        $resolved = static function (ModuleLoader $loader, array $params, ?string $file): void {
+            $key = array_key_last(self::$compiling);
+            if ($key !== null && self::$compiling[$key]['loader'] === $loader
+                && self::$compiling[$key]['name'] === $params[0]) {
+                self::$compiling[$key]['file'] ??= $file;
             }
         };
         if (!function_exists('OpenTelemetry\\Instrumentation\\hook')
-            || !hook(ModuleLoader::class, 'getUniqueId', post: $resolved)
-            || !hook(Engine::class, 'createTemplate', post: $created)) {
+            || !hook(Engine::class, 'generateTemplateHash', pre: self::prepare(...), post: $cache)
+            || !hook(Engine::class, 'compile', pre: $begin, post: $end)
+            || !hook(ModuleLoader::class, 'resolvePath', post: $resolved)) {
             throw new RuntimeException('Latte coverage requires the OpenTelemetry hook extension. Rebuild the web image.');
         }
     }
 
-    // A filesystem preview may share a class with a restored Marko loader.
-    // Only the template instance selected by Marko has a recorded source.
-    public static function hit(Template $template, int $line): void
+    // Either a cache lookup or a direct compile can happen before the
+    // application registers the engine with its container.
+    private static function prepare(Engine $engine): void
     {
-        $path = self::$sources[$template] ?? null;
-        if ($path === '') {
-            throw new RuntimeException("Cannot identify a project template: {$template->getName()}");
-        }
-        if ($path !== null) {
-            Coverage::hit($path, $line);
+        if ($engine->getLoader() instanceof ModuleLoader
+            && !array_any($engine->getExtensions(), static fn (Extension $extension) => $extension instanceof self)) {
+            $engine->setCacheDirectory(getcwd() . '/storage/markolens/compiled');
+            $engine->addExtension(new self());
         }
     }
 
     public function getPasses(): array
     {
         return ['markolens' => static function (TemplateNode $template): void {
-            (new NodeTraverser())->traverse($template, leave: static function (Node $node): Node {
+            $source = end(self::$compiling);
+            if ($source === false || $source['loader'] === null) {
+                return;
+            }
+            $path = Coverage::projectPath($source['file'] ?? '')
+                ?? throw new RuntimeException("Cannot identify a project template: {$source['name']}");
+            $literal = var_export($path, true);
+            (new NodeTraverser())->traverse($template, leave: static function (Node $node) use ($literal): Node {
                 if ($node instanceof PrintNode || $node instanceof ExpressionAttributeNode
                     || $node instanceof IfNode || $node instanceof ForNode
                     || $node instanceof ForeachNode || $node instanceof IncludeFileNode) {
                     $line = $node instanceof ExpressionAttributeNode
                         ? ($node->value->position ?? $node->position)->line
                         : $node->position->line;
-                    $probe = new AuxiliaryNode(static function () use ($line): string {
+                    $probe = new AuxiliaryNode(static function () use ($literal, $line): string {
                         Coverage::addLine($line);
-                        return "\\MarkoLens\\LatteCoverage::hit(\$this, $line);\n";
+                        return "\\MarkoLens\\Coverage::hit($literal, $line);\n";
                     });
                     return new FragmentNode([$probe, $node]);
                 }

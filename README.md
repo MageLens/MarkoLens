@@ -24,7 +24,7 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-Fifty-one scenarios check how Marko shares engines, views and loaders. In the catalog page scenarios the controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name.
+Fifty-five scenarios check how Marko shares engines, views and loaders. In the catalog page scenarios the controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name.
 
 - `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. The controller checks that it still has the original `ChainLoader`, inspects the nested chain and adds a loader that includes the partial. An email shadows `catalog::unused` in the chain, so the original Marko template must stay uncovered.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
@@ -34,6 +34,9 @@ Fifty-one scenarios check how Marko shares engines, views and loaders. In the ca
 - `.retained.twig` stores a `TemplateWrapper` during boot. The view renders that object through `{{ include(footer) }}`. A third request also calls its `render()` method directly after a filesystem preview. That call adds one hit on each of the first two lines and none on the loop body.
 - `email-lines.twig` and `email-same.twig` use a second resolver with a `.email.twig` suffix. Its `catalog::unused` hits line 1 or line 6 of `unused.email.twig`, respectively. The second case uses a wrapper saved during boot. Line 6 of `unused.twig` stays uncovered in both runs.
 - `email-lines.latte` and `email-same.latte` check the same two line mappings for `unused.email.latte`. The latter also renders a retained Latte template after switching back to the default resolver. The ordinary `unused.latte` stays uncovered.
+- `cache-id.latte` renders `catalog::partial` through two resolvers with prefixed, suffixed and opaque cache IDs. Each request must hit line 1 of `partial.latte` and line 2 of `partial.email.latte` once each.
+- `clone.latte` and `clone-both.latte` render a clone alone or alongside the original. Each pair of requests must record two or four hits respectively, including after a loader switch. Cloned filesystem previews add no hits.
+- `boot.latte` retains both partials during boot. A prebuilt engine warms the email partial through the filesystem and Marko before entering the container. Only request-time renders of the retained templates and their clones count. The boot-only `unused.latte` stays uncovered.
 - `repository.twig` and `repository.latte` resolve `catalog::footer` through a repository containing only `original/catalog` before rendering the ordinary page. The extra hits belong to the original module's footer. A final request only renders the ordinary page.
 - `marko-first.twig` and `filesystem-first.twig` load the same footer with identical cache keys in opposite orders. Tests compare `_self`, `TemplateWrapper::getTemplateName()`, the complete HTML and exact line counts across fresh and cached requests.
 - `embed.twig` takes opposite branches in an embedded block. The two requests must produce 2, 2, 1 and 1 hits on lines 1, 3, 4 and 6 of `index.twig`. The overridden parent block stays uncovered. `nested-embed.twig` adds a second embed containing another embed and renders the panel both in the page and through `renderBlock()`. Filesystem and inline previews repeat the output without adding hits.
@@ -51,9 +54,7 @@ Fifty-one scenarios check how Marko shares engines, views and loaders. In the ca
 - The `macro-list-*` and `macro-from-*` scenarios compare string imports with one-element lists and lists with a missing first candidate. They run in both loader orders with shared and distinct cache keys, then check recovery after failed imports and macro calls.
 - `include-argument.twig` checks that two requests execute the macro, its `include()` argument and the included template four times each under `??`. `include-expressions.twig` checks nested calls, array access, direct and grouped calls, `?:`, `|default` and a skipped branch.
 
-Each Latte scenario renders the same partial twice on one engine, once through Marko and once through a filesystem loader. The `.html.latte` scenario renders through Marko first. The others render through the filesystem first. In either order the report must show one hit per request.
-
-The second request in each catalog page scenario also renders an unrelated filesystem email. Every request must count toward coverage and the email must stay out of the report.
+The standard Latte page scenarios render the same partial through Marko and a filesystem loader on one engine. Both loader orders must produce one hit per request. Requests with `?email=1` also render an unrelated filesystem email. Every request must count toward coverage and the email must stay out of the report.
 
 The `.restored.twig` scenario also exercises a new theme-first `ChainLoader`, debug mode, changes to strict variables, boot ending on a filesystem-only chain and cache invalidation before the boot render. A template served by the theme must leave the corresponding Marko file uncovered.
 

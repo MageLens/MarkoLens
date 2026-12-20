@@ -27,7 +27,9 @@ MarkoLens detects the installed Marko view module independently of `view.extensi
 
 MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report.
 
-You can save a Marko loader during boot, switch to a filesystem loader and restore the original loader on the same engine. Only Marko renders count, even when both loaders refer to the same file. MarkoLens observes the physical path returned by Marko's Latte loader during cache selection and associates it with the template instance that Latte creates. A later loader switch preserves that template's source. Filesystem previews stay excluded even if they reuse the same compiled class.
+You can save a Marko loader during boot, switch to a filesystem loader and restore the original loader on the same engine. Only Marko renders count, even when both loaders refer to the same file.
+
+MarkoLens installs its Latte compiler pass before the first Marko cache lookup or direct compile, including during boot and on engines created outside the container. When the module loader reads a template, MarkoLens validates the path supplied by that loader's resolver and embeds the project-relative path in the probes. The loader keeps its own cache ID, which can be opaque. MarkoLens separates the compiled Marko classes from filesystem previews. Cached templates, retained objects and clones keep their source across loader changes. Counters start immediately before HTTP request handling.
 
 Twig keeps the application's loaders and their order. Controllers can inspect a `ChainLoader`, add loaders or build a new chain around a saved Marko loader after boot. MarkoLens observes which loader supplies a cache key or source during each load. When an earlier theme loader serves a template, the corresponding Marko file stays uncovered.
 
@@ -76,6 +78,8 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 ## Runtime boundaries
 
 The server uses Marko's standard application boot and request handling with an instrumented view engine. Custom front-controller code in `public/index.php` is bypassed. MarkoLens extends Twig's default parser to preserve source positions during compilation. Applications that replace the parser with `Environment::setParser()` are outside the tested configuration.
+
+The Latte adapter observes Marko's `ModuleLoader::resolvePath()` during compilation and isolates instrumented classes through Latte's `generateTemplateHash()`. Subclasses can override `getUniqueId()` while using Marko's standard content resolution. A custom content loader that bypasses that resolution has no verified source path. Check these hooks when upgrading Marko or Latte.
 
 The Twig adapter uses the private parser visitor list. It observes template loads, cache key and source lookups, and compilation. It leaves `setLoader()` untouched. Use a fresh cache for the coverage server. Classes compiled outside MarkoLens lack probes. When upgrading Twig or Marko, run the resolver, loader, embed and retained-wrapper scenarios to verify template identity and request counts.
 
