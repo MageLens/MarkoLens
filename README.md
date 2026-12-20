@@ -14,10 +14,10 @@ Follow the [Compose quick start](compose/README.md). You can copy `compose/` on 
 
 ## Initial support
 
-The 62 integration scenarios use **Marko 0.18.0 on PHP 8.6.0** with one view driver at a time and Marko's standard module loaders for Twig 3.31.1 or Latte 3.1.11.
+The 63 integration scenarios use **Marko 0.18.0 on PHP 8.6.0** with one view driver at a time and Marko's standard module loaders for Twig 3.31.1 or Latte 3.1.11.
 
 - Default and custom suffixes, shared and transient services, and factory-created views and engines are covered. Templates compiled during boot can record hits when rendered during a request. Boot-only renders stay uncovered.
-- The tests cover loader switching, filesystem previews and attribution to the physical file selected by each resolver. Latte keeps application cache directories and supports disabled disk caching. Give distinct templates distinct cache IDs within one request.
+- The tests cover loader switching, filesystem previews and attribution to the physical file selected by each resolver. Latte supports overrides that return the result of `parent::compile($name)` unchanged. It keeps application cache directories and supports disabled disk caching. Give distinct templates distinct cache IDs within one request.
 - Coverage includes output expressions, dynamic attributes, `if` and `elseif` evaluations, loops and template includes. See [how hits are counted](compose/README.md#reading-the-report) and the [runtime boundaries](compose/README.md#runtime-boundaries) for the tested Twig and Latte behavior.
 
 ## Known limitations
@@ -26,7 +26,6 @@ These Latte customizations are outside the initial support boundary.
 
 | Configuration | Effect and verified alternative |
 | --- | --- |
-| Engine overrides `compile()` [#2](https://github.com/MageLens/MarkoLens/issues/2) | Even an override that only calls the parent can fail source validation during inventory. Use the standard engine for a pass-through override. |
 | Engine has a private or protected `__clone()` [#3](https://github.com/MageLens/MarkoLens/issues/3) | Inventory cannot copy the engine, so the coverage server fails to start. The standard cloneable Latte engine works. |
 | Loader preprocesses files in `getContent()` [#4](https://github.com/MageLens/MarkoLens/issues/4) | Rendering can succeed while export rejects unexpected line hits. For a fixed transformation, put the final source in the template file and use the standard loader. |
 
@@ -42,7 +41,7 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-Sixty-two scenarios check how Marko shares engines, views and loaders. In the catalog page scenarios the controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name.
+Sixty-three scenarios check how Marko shares engines, views and loaders. In the catalog page scenarios the controller resolves an engine to render a partial. In Twig, a named or anonymous inline template includes the partial. The report must count the included file and omit the inline template. The main view renders two footers, one selected by short name and one by the original module's full name.
 
 - `.twig` shares a Twig environment. The main view sees the global that the controller sets before rendering the partial. The controller checks that it still has the original `ChainLoader`, inspects the nested chain and adds a loader that includes the partial. An email shadows `catalog::unused` in the chain, so the original Marko template must stay uncovered.
 - `.transient.twig` and `.latte` use separate engines for each resolution. The controller's Twig global stays local to the partial.
@@ -59,6 +58,7 @@ Sixty-two scenarios check how Marko shares engines, views and loaders. In the ca
 - `cache-file.latte` checks that `getCacheFile()` predicts the file written by `warmupCache()` and that disabled caching stays disabled.
 - `inventory.latte` leaves a filesystem loader on the shared view engine until the controller restores Marko's loader. The inventory must retain the view's custom function and filter and leave the preview loader in place.
 - `nested.latte` compiles another template on the same and separate engines, including a failed nested compile. The one-line partial must have only line 1 in the report. The page still covers 14 of 20 lines.
+- `override.latte` inspects the index template's syntax tree before calling `parent::compile()`. A later compiler pass clones the root, head and main body. A second engine generates the index PHP. Each response must match plain Marko's HTML, the second request must use the disk cache, and the report must match the standard engine's line counts. Separate inventory checks cover recursive previews on fresh engines, direct PHP generation, a static replacement and rejection of an override that inspects one footer but returns the other.
 - `directives.latte` checks `while`, `n:while`, `iterateWhile`, `n:attr` and `n:class`, including skipped bodies, post-test loops, omitted attributes and several evaluations on one line. The page covers 27 of 35 lines.
 - `repository.twig` and `repository.latte` resolve `catalog::footer` through a repository containing only `original/catalog` before rendering the ordinary page. The extra hits belong to the original module's footer. A final request only renders the ordinary page.
 - `marko-first.twig` and `filesystem-first.twig` load the same footer with identical cache keys in opposite orders. Tests compare `_self`, `TemplateWrapper::getTemplateName()`, the complete HTML and exact line counts across fresh and cached requests.

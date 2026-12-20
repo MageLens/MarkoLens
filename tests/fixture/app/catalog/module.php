@@ -8,12 +8,14 @@
 declare(strict_types=1);
 
 use App\Catalog\LatteDispatch;
+use Latte\Compiler\Nodes\TemplateNode;
 use Latte\Engine;
+use Latte\Extension;
 use Latte\Loaders\FileLoader;
 use Marko\Config\{ConfigRepository, ConfigRepositoryInterface};
 use Marko\Core\Container\ContainerInterface;
 use Marko\Core\Module\{ModuleRepository, ModuleRepositoryInterface};
-use Marko\View\{ModuleTemplateResolver, ViewConfig};
+use Marko\View\{ModuleTemplateResolver, TemplateResolverInterface, ViewConfig};
 use Marko\View\Latte\LatteEngineFactory;
 use Marko\View\Latte\LatteView;
 use Marko\View\Latte\ModuleLoader as LatteModuleLoader;
@@ -158,6 +160,48 @@ return [
                 $preview->addTest(new TwigTest('visible', 'is_string'));
                 return $preview;
             });
+        }
+
+        if ($config->has('catalog.override_compile')) {
+            $engine = new class extends Engine {
+                private bool $delegate = true;
+
+                public function compile(string $name): string
+                {
+                    if (isset($_GET['cached'])) {
+                        throw new LogicException("Expected a cached template for $name");
+                    }
+                    if ($name === 'catalog::index') {
+                        // Inspect the AST without generating PHP from it.
+                        $node = $this->parse($this->getLoader()->getContent($name));
+                        $this->applyPasses($node);
+                    }
+                    return parent::compile($name);
+                }
+
+                public function generate(TemplateNode $node, string $name): string
+                {
+                    if ($this->delegate && $name === 'catalog::index') {
+                        $generator = clone $this;
+                        $generator->delegate = false;
+                        return $generator->generate($node, $name);
+                    }
+                    return parent::generate($node, $name);
+                }
+            };
+            $engine->addExtension(new class extends Extension {
+                public function getPasses(): array
+                {
+                    return ['copyTree' => self::order(static function (TemplateNode &$node): void {
+                        $node = clone $node;
+                        $node->head = clone $node->head;
+                        $node->main = clone $node->main;
+                    }, after: 'markolens')];
+                }
+            });
+            $engine->setCacheDirectory(dirname(__DIR__, 2) . '/storage/override');
+            $engine->setLoader(new LatteModuleLoader($container->get(TemplateResolverInterface::class)));
+            $container->instance(ViewInterface::class, new LatteView($engine, $container->get(ViewDataMerger::class)));
         }
 
         // Simulate an application warming a view during the inventory process.

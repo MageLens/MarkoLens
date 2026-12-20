@@ -45,7 +45,7 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     macro-inline-marko.twig macro-inline-filesystem.twig \
     cache-id.latte clone.latte clone-both.latte boot.latte \
     cache-page.latte cache-email.latte cache-same.latte cache-file.latte \
-    inventory.latte nested.latte directives.latte; do
+    inventory.latte nested.latte override.latte directives.latte; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -70,6 +70,10 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
             boot.latte) queries=('' '?cached=1' '?clone=1' '?clone=1&cached=1' '?prebuilt=1' '?prebuilt=1&cached=1') ;;
             *) queries=('' '?cached=1' '?alternate=1' '?alternate=1&cached=1' '?files=1' '?files=1&cached=1') ;;
         esac
+    elif [[ $scenario == override.latte ]]; then
+        extension=latte
+        queries=('' '?cached=1')
+        echo "<?php return ['override_compile' => true];" > "$work/fixture/config/catalog.php"
     elif [[ $scenario == inventory.latte || $scenario == nested.latte ]]; then
         extension=latte
         echo "<?php return ['restore_loader' => true, 'compile_case' => '$scenario'];" > "$work/fixture/config/catalog.php"
@@ -417,6 +421,9 @@ TWIG
     if ! "${compose[@]}" up -d --force-recreate --timeout 1 --wait --wait-timeout 60; then
         "${compose[@]}" logs
         exit 1
+    fi
+    if [[ $scenario == override.latte ]]; then
+        "${compose[@]}" exec -T web php < tests/latte/compile.php
     fi
 
     report="$work/compose/bin/report"
