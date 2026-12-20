@@ -8,7 +8,9 @@
 declare(strict_types=1);
 
 use App\Catalog\LatteDispatch;
+use Latte\Compiler\Nodes\TemplateNode;
 use Latte\Engine;
+use Latte\Extension;
 use Latte\Loaders\FileLoader;
 use Marko\Config\{ConfigRepository, ConfigRepositoryInterface};
 use Marko\Core\Container\ContainerInterface;
@@ -175,6 +177,16 @@ return [
                     return parent::compile($name);
                 }
             };
+            $engine->addExtension(new class extends Extension {
+                public function getPasses(): array
+                {
+                    return ['copyTree' => self::order(static function (TemplateNode &$node): void {
+                        $node = clone $node;
+                        $node->head = clone $node->head;
+                        $node->main = clone $node->main;
+                    }, after: 'markolens')];
+                }
+            });
             $engine->setCacheDirectory(dirname(__DIR__, 2) . '/storage/override');
             $engine->setLoader(new LatteModuleLoader($container->get(TemplateResolverInterface::class)));
             $container->instance(ViewInterface::class, new LatteView($engine, $container->get(ViewDataMerger::class)));

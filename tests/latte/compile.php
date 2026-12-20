@@ -7,7 +7,7 @@
 
 declare(strict_types=1);
 
-use Latte\Compiler\Nodes\TemplateNode;
+use Latte\Compiler\Nodes\{FragmentNode, TemplateNode, TextNode};
 use Latte\Engine;
 use Marko\View\Latte\ModuleLoader;
 use Marko\View\TemplateResolverInterface;
@@ -51,6 +51,17 @@ $engine = new class extends Engine {
     {
         return parent::parse($this->nested ? "\n" . $template : $template);
     }
+
+    public function generate(TemplateNode $node, string $name): string
+    {
+        if ($name === 'catalog::index') {
+            // Discard the dynamic version and return a static replacement.
+            parent::generate($node, $name);
+            $node = clone $node;
+            $node->main = new FragmentNode([new TextNode('Static page')]);
+        }
+        return parent::generate($node, $name);
+    }
 };
 $engine->setLoader(new ModuleLoader($app->container->get(TemplateResolverInterface::class)));
 
@@ -70,5 +81,8 @@ if (LatteCoverage::linesFor($engine, 'catalog::partial', "$views/partial.latte")
 }
 if (LatteCoverage::linesFor($engine, 'catalog::unused', "$views/unused.latte") !== [6 => 0]) {
     throw new LogicException('Inventory lost the tree generated directly by the override');
+}
+if (LatteCoverage::linesFor($engine, 'catalog::index', "$views/index.latte") !== []) {
+    throw new LogicException('The static replacement inherited probes from the discarded tree');
 }
 $app->shutdown();

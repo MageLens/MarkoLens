@@ -48,7 +48,7 @@ Latte keeps the application's cache directory, auto-refresh setting and choice t
 
 For inventory, MarkoLens copies the configured Latte engine and installs a module loader using the default Marko resolver on that copy. The shared engine keeps its original loader. Each inventory compile collects only its own executable lines and verifies the resolved source path. Templates compiled by an extension during that compile get their own inventory entries when the resolver lists them.
 
-Latte subclasses can override `compile($name)` and return the PHP from `parent::compile($name)` unchanged. Inventory uses the syntax tree that produced the returned PHP, even when the override inspects another tree or compiles the same name recursively. Overrides that rewrite the generated PHP are outside the tested configuration.
+Latte subclasses can override `compile($name)` and return the PHP from `parent::compile($name)` unchanged. Inventory counts the probes Latte emits while generating that PHP. A compiler pass can clone the syntax tree, and an override can inspect another tree or compile the same name recursively. Overrides that rewrite the generated PHP are outside the tested configuration.
 
 Twig keeps the application's loaders and their order. Controllers can inspect a `ChainLoader`, add loaders or build a new chain around a saved Marko loader after boot. MarkoLens observes which loader supplies a cache key or source during each load. When an earlier theme loader serves a template, the corresponding Marko file stays uncovered.
 
@@ -99,7 +99,7 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 
 The server uses Marko's standard application boot and request handling with an instrumented view engine. Custom front-controller code in `public/index.php` is bypassed. MarkoLens extends Twig's default parser to preserve source positions during compilation. Applications that replace the parser with `Environment::setParser()` are outside the tested configuration.
 
-The Latte adapter observes Marko's `ModuleLoader::resolvePath()` during compilation, tracks the syntax tree passed to `Engine::generate()` during inventory and isolates instrumented classes through Latte's `generateTemplateHash()`. Subclasses can override `getUniqueId()` while using Marko's standard content resolution. A custom content loader that bypasses that resolution has no verified source path. Check these hooks when upgrading Marko or Latte.
+The Latte adapter observes Marko's `ModuleLoader::resolvePath()` during compilation, collects a separate line map for each `Engine::generate()` call during inventory and isolates instrumented classes through Latte's `generateTemplateHash()`. Subclasses can override `getUniqueId()` while using Marko's standard content resolution. A custom content loader that bypasses that resolution has no verified source path. Check these hooks when upgrading Marko or Latte.
 
 The Twig adapter uses the private parser visitor list. It observes template loads, cache key and source lookups, and compilation. It leaves `setLoader()` untouched. Use a fresh cache for the coverage server. Classes compiled outside MarkoLens lack probes. When upgrading Twig or Marko, run the resolver, loader, embed and retained-wrapper scenarios to verify template identity and request counts.
 

@@ -19,7 +19,6 @@ use Latte\Essential\Nodes\{
 use Latte\Extension;
 use Marko\View\Latte\ModuleLoader;
 use RuntimeException;
-use WeakMap;
 
 use function OpenTelemetry\Instrumentation\hook;
 
@@ -33,21 +32,46 @@ final class LatteLineMap
 
 final class LatteInventory
 {
-    /** @var WeakMap<TemplateNode, LatteLineMap> */
-    public readonly WeakMap $nodes;
+    /** @var list<?LatteLineMap> Unrelated nested calls suspend collection. */
+    private array $generating = [];
 
-    /** @var array<string, LatteLineMap> Maps keyed by the PHP generated from each tree. */
+    /** @var array<string, LatteLineMap> Maps keyed by the PHP returned by generate(). */
     public array $maps = [];
 
-    public function __construct(public readonly Engine $engine, public readonly string $name)
+    public function __construct(private readonly Engine $engine, private readonly string $name) {}
+
+    public function begin(Engine $engine, string $name, ?string $path): void
     {
-        $this->nodes = new WeakMap();
+        // A static template has a source even when it emits no probes.
+        $this->generating[] = $engine === $this->engine && $name === $this->name && $path !== null
+            ? new LatteLineMap($path) : null;
+    }
+
+    public function record(string $path, int $line): void
+    {
+        $map = end($this->generating);
+        if (!$map) {
+            return;
+        }
+        if ($map->path !== $path) {
+            throw new RuntimeException("Unexpected Latte probe for $path while generating {$map->path}");
+        }
+        $map->lines[$line] = 0;
+    }
+
+    public function finish(?string $php): void
+    {
+        $map = array_pop($this->generating);
+        if ($php !== null && $map !== null) {
+            // A generate() override can return its parent's PHP unchanged.
+            $this->maps[$php] ??= $map;
+        }
     }
 }
 
 final class LatteCoverage extends Extension
 {
-    /** @var list<array{loader: ?ModuleLoader, name: string, file?: string}> */
+    /** @var list<array{loader: ?ModuleLoader, name: string, file?: string, path?: string}> */
     private static array $compiling = [];
     private static ?LatteInventory $inventory = null;
 
@@ -90,14 +114,15 @@ final class LatteCoverage extends Extension
         $end = static function (): void {
             array_pop(self::$compiling);
         };
-        // An override can run passes just to inspect a tree before delegating.
-        // Only generate() tells us which tree produced the returned PHP.
+        // A later pass may replace the root node. Collect the probes Latte
+        // prints during each generate() call independently of node identity.
+        $generating = static function (Engine $engine, array $params): void {
+            $source = end(self::$compiling);
+            $path = $source && $source['name'] === $params[1] ? ($source['path'] ?? null) : null;
+            self::$inventory?->begin($engine, $params[1], $path);
+        };
         $generated = static function (Engine $engine, array $params, ?string $php): void {
-            $inventory = self::$inventory;
-            if ($php !== null && $inventory?->engine === $engine && $inventory->name === $params[1]
-                && isset($inventory->nodes[$params[0]])) {
-                $inventory->maps[$php] = $inventory->nodes[$params[0]];
-            }
+            self::$inventory?->finish($php);
         };
         // Observe the resolver call made by getContent(). Cache IDs may be opaque.
         $resolved = static function (ModuleLoader $loader, array $params, ?string $file): void {
@@ -110,7 +135,7 @@ final class LatteCoverage extends Extension
         if (!function_exists('OpenTelemetry\\Instrumentation\\hook')
             || !hook(Engine::class, 'generateTemplateHash', pre: self::prepare(...), post: $cache)
             || !hook(Engine::class, 'compile', pre: $begin, post: $end)
-            || !hook(Engine::class, 'generate', post: $generated)
+            || !hook(Engine::class, 'generate', pre: $generating, post: $generated)
             || !hook(ModuleLoader::class, 'resolvePath', post: $resolved)) {
             throw new RuntimeException('Latte coverage requires the OpenTelemetry hook extension. Rebuild the web image.');
         }
@@ -135,14 +160,9 @@ final class LatteCoverage extends Extension
             }
             $path = Coverage::projectPath($source['file'] ?? '')
                 ?? throw new RuntimeException("Cannot identify a project template: {$source['name']}");
-            $map = null;
-            $inventory = self::$inventory;
-            if ($inventory?->name === $source['name']) {
-                $map = new LatteLineMap($path);
-                $inventory->nodes[$template] = $map;
-            }
+            self::$compiling[array_key_last(self::$compiling)]['path'] = $path;
             $literal = var_export($path, true);
-            (new NodeTraverser())->traverse($template, leave: static function (Node $node) use ($literal, $map): Node {
+            (new NodeTraverser())->traverse($template, leave: static function (Node $node) use ($literal, $path): Node {
                 if ($node instanceof PrintNode || $node instanceof ExpressionAttributeNode
                     || $node instanceof NAttrNode || $node instanceof NClassNode
                     || $node instanceof IfNode || $node instanceof ForNode
@@ -151,10 +171,8 @@ final class LatteCoverage extends Extension
                     $line = $node instanceof ExpressionAttributeNode
                         ? ($node->value->position ?? $node->position)->line
                         : $node->position->line;
-                    $probe = new AuxiliaryNode(static function () use ($literal, $line, $map): string {
-                        if ($map !== null) {
-                            $map->lines[$line] = 0;
-                        }
+                    $probe = new AuxiliaryNode(static function () use ($literal, $line, $path): string {
+                        self::$inventory?->record($path, $line);
                         return "\\MarkoLens\\Coverage::hit($literal, $line);\n";
                     });
                     return new FragmentNode([$probe, $node]);
