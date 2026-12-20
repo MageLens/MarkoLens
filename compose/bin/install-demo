@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Copyright (c)  MageLens
+# SPDX-License-Identifier: Elastic-2.0
+# License: see LICENSE in the repository root.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+driver=$1 runner=$2
+case "$driver" in twig|latte) ;; *) exit 2 ;; esac
+case "$runner" in cypress) suite=Cypress ;; playwright) suite=Playwright ;; *) exit 2 ;; esac
+revision=$(cat demo/samples.commit)
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid sample commit' >&2; exit 1; }
+
+mkdir -p .runtime
+work=$(mktemp -d "$PWD/.runtime/admin-panel.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+echo "Fetching MageLens/MarkoSampleTests $revision ($suite)"
+git init -q "$work/source"
+git -C "$work/source" fetch -q --no-tags --depth=1 https://github.com/MageLens/MarkoSampleTests.git "$revision"
+[[ $(git -C "$work/source" rev-parse FETCH_HEAD) == "$revision" ]]
+git -C "$work/source" archive "$revision" "Test/$suite" | tar -xf - -C "$work"
+test -f "$work/Test/$suite/fixtures/example/composer.json"
+test -f "$work/Test/$suite/package-lock.json"
+
+# Keep a runnable, editable project outside the read-only example application.
+target="$PWD/.runtime/$revision"
+mkdir -p "$target/Test"
+if [[ -e "$target/Test/$suite" ]]; then
+    diff -qr "$work/Test/$suite" "$target/Test/$suite" || {
+        echo "Move your edited .runtime/$revision/Test/$suite aside before reinstalling, or use ./bin/run-coverage." >&2
+        exit 1
+    }
+else
+    mv "$work/Test/$suite" "$target/Test/"
+fi
+printf '%s %s %s\n' "$driver" "$runner" "$revision" > "$work/profile"
+./bin/run-coverage "$work/profile"
+mv "$work/profile" .runtime/install-profile

@@ -1,0 +1,1476 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "abb40514fad83e0de2a2b9ceede473fc",
+    "packages": [
+        {
+            "name": "latte/latte",
+            "version": "v3.1.11",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/nette/latte.git",
+                "reference": "72c91b8558ca0deba79ea6119c3c2d7a1d393983"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/nette/latte/zipball/72c91b8558ca0deba79ea6119c3c2d7a1d393983",
+                "reference": "72c91b8558ca0deba79ea6119c3c2d7a1d393983",
+                "shasum": ""
+            },
+            "require": {
+                "ext-json": "*",
+                "ext-tokenizer": "*",
+                "php": "8.2 - 8.6"
+            },
+            "conflict": {
+                "nette/application": "<3.1.7",
+                "nette/caching": "<3.1.4"
+            },
+            "require-dev": {
+                "nette/php-generator": "^4.0",
+                "nette/phpstan-rules": "^1.0",
+                "nette/tester": "^2.6",
+                "nette/utils": "^4.0",
+                "phpstan/extension-installer": "^1.4@stable",
+                "phpstan/phpstan": "^2.1@stable",
+                "tracy/tracy": "^2.10"
+            },
+            "suggest": {
+                "ext-fileinfo": "to use filter |datastream",
+                "ext-iconv": "to use filters |reverse, |substring",
+                "ext-intl": "to use Latte\\Engine::setLocale()",
+                "ext-mbstring": "to use filters like lower, upper, capitalize, ...",
+                "nette/php-generator": "to use tag {templatePrint}",
+                "nette/utils": "to use filter |webalize"
+            },
+            "bin": [
+                "bin/latte-lint"
+            ],
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "3.1-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Latte\\": "src/Latte"
+                },
+                "classmap": [
+                    "src/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "BSD-3-Clause",
+                "GPL-2.0-only",
+                "GPL-3.0-only"
+            ],
+            "authors": [
+                {
+                    "name": "David Grudl",
+                    "homepage": "https://davidgrudl.com"
+                }
+            ],
+            "description": "☕ Latte: the safest template engine for PHP. Context-sensitive escaping stops XSS, tags speak PHP, and n:attributes keep the HTML clean.",
+            "homepage": "https://latte.nette.org",
+            "keywords": [
+                "blade",
+                "context-sensitive",
+                "escaping",
+                "latte",
+                "nette",
+                "template engine",
+                "templating",
+                "twig",
+                "xss"
+            ],
+            "support": {
+                "issues": "https://github.com/nette/latte/issues",
+                "source": "https://github.com/nette/latte/tree/v3.1.11"
+            },
+            "time": "2026-12-02T15:31:23+00:00",
+            "published-time": "2026-12-02T15:34:09+00:00"
+        },
+        {
+            "name": "marko/admin",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-admin.git",
+                "reference": "b2cb805ef007b2dc56aef75b55143683f5999a7b"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-admin/zipball/b2cb805ef007b2dc56aef75b55143683f5999a7b",
+                "reference": "b2cb805ef007b2dc56aef75b55143683f5999a7b",
+                "shasum": ""
+            },
+            "require": {
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/routing": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Admin\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Admin contracts for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-admin/tree/0.18.0"
+            },
+            "time": "2026-12-18T16:05:21+00:00",
+            "published-time": "2026-12-19T05:21:37+00:00"
+        },
+        {
+            "name": "marko/admin-auth",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-admin-auth.git",
+                "reference": "fa3ee59b9582839540646a1db00152901d2f1de0"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-admin-auth/zipball/fa3ee59b9582839540646a1db00152901d2f1de0",
+                "reference": "fa3ee59b9582839540646a1db00152901d2f1de0",
+                "shasum": ""
+            },
+            "require": {
+                "marko/admin": "self.version",
+                "marko/authentication": "self.version",
+                "marko/authentication-database": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/database": "self.version",
+                "marko/routing": "self.version",
+                "marko/session": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0",
+                "psr/container": "^2.0"
+            },
+            "require-dev": {
+                "marko/database-mysql": "self.version",
+                "marko/database-pgsql": "self.version",
+                "marko/hashing": "self.version",
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\AdminAuth\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Admin authentication and authorization for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-admin-auth/tree/0.18.0"
+            },
+            "time": "2026-12-18T22:57:58+00:00",
+            "published-time": "2026-12-19T05:21:18+00:00"
+        },
+        {
+            "name": "marko/admin-panel",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-admin-panel.git",
+                "reference": "11dd7bcb5d129a9fa67785202ae8b2b2a4cb14fd"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-admin-panel/zipball/11dd7bcb5d129a9fa67785202ae8b2b2a4cb14fd",
+                "reference": "11dd7bcb5d129a9fa67785202ae8b2b2a4cb14fd",
+                "shasum": ""
+            },
+            "require": {
+                "marko/admin": "self.version",
+                "marko/admin-auth": "self.version",
+                "marko/authentication": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/ratelimiter": "self.version",
+                "marko/routing": "self.version",
+                "marko/security": "self.version",
+                "marko/session": "self.version",
+                "marko/view": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "suggest": {
+                "marko/admin-panel-latte": "Latte templates for the admin panel",
+                "marko/admin-panel-twig": "Twig templates for the admin panel (recommended for broader ecosystem familiarity)",
+                "marko/log": "Failed dashboard widgets are written to the application's log instead of PHP's error log"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\AdminPanel\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Admin panel UI for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-admin-panel/tree/0.18.0"
+            },
+            "time": "2026-12-18T15:55:10+00:00",
+            "published-time": "2026-12-19T05:21:31+00:00"
+        },
+        {
+            "name": "marko/admin-panel-latte",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-admin-panel-latte.git",
+                "reference": "1280b92de4f6b46f3e808a85d3b5cd2ab09cb13e"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-admin-panel-latte/zipball/1280b92de4f6b46f3e808a85d3b5cd2ab09cb13e",
+                "reference": "1280b92de4f6b46f3e808a85d3b5cd2ab09cb13e",
+                "shasum": ""
+            },
+            "require": {
+                "marko/admin-panel": "self.version",
+                "marko/view-latte": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/core": "self.version",
+                "marko/testing": "self.version",
+                "marko/validation": "self.version",
+                "marko/view": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true,
+                    "templates_for": "marko/admin-panel"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Latte templates for marko/admin-panel",
+            "support": {
+                "source": "https://github.com/marko-php/marko-admin-panel-latte/tree/0.18.0"
+            },
+            "time": "2026-12-17T20:55:52+00:00",
+            "published-time": "2026-12-19T05:21:16+00:00"
+        },
+        {
+            "name": "marko/authentication",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-authentication.git",
+                "reference": "be1842e4abc444b2973d86c3ebae6ebd57675862"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-authentication/zipball/be1842e4abc444b2973d86c3ebae6ebd57675862",
+                "reference": "be1842e4abc444b2973d86c3ebae6ebd57675862",
+                "shasum": ""
+            },
+            "require": {
+                "marko/cache": "self.version",
+                "marko/clock": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/ratelimiter": "self.version",
+                "marko/routing": "self.version",
+                "marko/session": "self.version",
+                "marko/validation": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "marko/cache-array": "self.version",
+                "marko/hashing": "self.version",
+                "marko/testing": "self.version"
+            },
+            "suggest": {
+                "marko/authentication-database": "Database-backed primary read scope, so reads right after a login or logout see the change",
+                "marko/hashing": "Hash login passwords with its configured driver (HASH_DRIVER, e.g. argon2id) instead of the built-in bcrypt hasher"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Authentication\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Authentication and authorization for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-authentication/tree/0.18.0"
+            },
+            "time": "2026-12-18T22:57:58+00:00",
+            "published-time": "2026-12-19T05:21:29+00:00"
+        },
+        {
+            "name": "marko/authentication-database",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-authentication-database.git",
+                "reference": "6514ee7d0c3f716a908824b1dfec6e4565d71e70"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-authentication-database/zipball/6514ee7d0c3f716a908824b1dfec6e4565d71e70",
+                "reference": "6514ee7d0c3f716a908824b1dfec6e4565d71e70",
+                "shasum": ""
+            },
+            "require": {
+                "marko/authentication": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/database": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/cache-array": "self.version",
+                "marko/database-mysql": "self.version",
+                "marko/database-pgsql": "self.version",
+                "marko/database-sqlite": "self.version",
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Authentication\\Database\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Database-backed password reset token and per-device remember-me token storage for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-authentication-database/tree/0.18.0"
+            },
+            "time": "2026-12-18T22:57:58+00:00",
+            "published-time": "2026-12-19T05:21:24+00:00"
+        },
+        {
+            "name": "marko/cache",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-cache.git",
+                "reference": "798c7968d828844a4fbf2ae7dd02c3b99e7fd647"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-cache/zipball/798c7968d828844a4fbf2ae7dd02c3b99e7fd647",
+                "reference": "798c7968d828844a4fbf2ae7dd02c3b99e7fd647",
+                "shasum": ""
+            },
+            "require": {
+                "marko/clock": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/encryption": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Cache\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Cache interfaces and infrastructure for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-cache/tree/0.18.0"
+            },
+            "time": "2026-12-18T15:55:10+00:00",
+            "published-time": "2026-12-19T05:23:23+00:00"
+        },
+        {
+            "name": "marko/cache-array",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-cache-array.git",
+                "reference": "840689efce56db8fba537ba3b9eafe2fc107f247"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-cache-array/zipball/840689efce56db8fba537ba3b9eafe2fc107f247",
+                "reference": "840689efce56db8fba537ba3b9eafe2fc107f247",
+                "shasum": ""
+            },
+            "require": {
+                "marko/cache": "self.version",
+                "marko/clock": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Cache\\Memory\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "In-memory array cache driver for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-cache-array/tree/0.18.0"
+            },
+            "time": "2026-12-18T15:55:10+00:00",
+            "published-time": "2026-12-19T05:25:48+00:00"
+        },
+        {
+            "name": "marko/cli",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-cli.git",
+                "reference": "05ab8f28fcb82b4fd9335e13f19cfd9e74961540"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-cli/zipball/05ab8f28fcb82b4fd9335e13f19cfd9e74961540",
+                "reference": "05ab8f28fcb82b4fd9335e13f19cfd9e74961540",
+                "shasum": ""
+            },
+            "require": {
+                "marko/core": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "pestphp/pest": "^5.3"
+            },
+            "bin": [
+                "bin/marko"
+            ],
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Cli\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Marko Framework CLI",
+            "support": {
+                "source": "https://github.com/marko-php/marko-cli/tree/0.18.0"
+            },
+            "time": "2026-12-19T00:42:56+00:00",
+            "published-time": "2026-12-19T05:22:43+00:00"
+        },
+        {
+            "name": "marko/clock",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-clock.git",
+                "reference": "ba49f59be7bdec53f25906151674e3468cc0ec8d"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-clock/zipball/ba49f59be7bdec53f25906151674e3468cc0ec8d",
+                "reference": "ba49f59be7bdec53f25906151674e3468cc0ec8d",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.6.0",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "marko/core": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Clock\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "PSR-20 system clock for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-clock/tree/0.18.0"
+            },
+            "time": "2026-12-11T22:59:21+00:00",
+            "published-time": "2026-12-19T05:22:29+00:00"
+        },
+        {
+            "name": "marko/config",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-config.git",
+                "reference": "2ec91ce7dfc64f68ec4f929227f76fb7e10e8c28"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-config/zipball/2ec91ce7dfc64f68ec4f929227f76fb7e10e8c28",
+                "reference": "2ec91ce7dfc64f68ec4f929227f76fb7e10e8c28",
+                "shasum": ""
+            },
+            "require": {
+                "marko/core": "self.version",
+                "php": "^8.6.0",
+                "psr/container": "^2.0"
+            },
+            "require-dev": {
+                "marko/env": "self.version",
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Config\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Configuration loading and merging for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-config/tree/0.18.0"
+            },
+            "time": "2026-12-18T14:30:13+00:00",
+            "published-time": "2026-12-19T05:24:39+00:00"
+        },
+        {
+            "name": "marko/core",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-core.git",
+                "reference": "ce3fd0f07ac27deeba8ecea8962a75391a70c146"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-core/zipball/ce3fd0f07ac27deeba8ecea8962a75391a70c146",
+                "reference": "ce3fd0f07ac27deeba8ecea8962a75391a70c146",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.6.0",
+                "psr/container": "^2.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "suggest": {
+                "marko/env": "Loads the .env file at boot",
+                "marko/routing": "Handles HTTP requests (the router and route attributes)"
+            },
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Core\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Modules, dependency injection, plugins, preferences, and events.",
+            "support": {
+                "source": "https://github.com/marko-php/marko-core/tree/0.18.0"
+            },
+            "time": "2026-12-19T04:05:11+00:00",
+            "published-time": "2026-12-19T05:22:17+00:00"
+        },
+        {
+            "name": "marko/database",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-database.git",
+                "reference": "3493ef0b219f63093f1ab06be97312139f7985fe"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-database/zipball/3493ef0b219f63093f1ab06be97312139f7985fe",
+                "reference": "3493ef0b219f63093f1ab06be97312139f7985fe",
+                "shasum": ""
+            },
+            "require": {
+                "marko/clock": "self.version",
+                "marko/core": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0",
+                "psr/container": "^2.0"
+            },
+            "require-dev": {
+                "marko/encryption": "self.version",
+                "marko/routing": "self.version",
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "suggest": {
+                "marko/encryption": "Required for #[Encrypted] columns (install a driver such as marko/encryption-openssl)",
+                "marko/routing": "Required for #[BindEntity], which gives a controller action the entity of a route parameter"
+            },
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Database\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Marko Framework Database Layer - Entity-driven schema with Data Mapper pattern",
+            "support": {
+                "source": "https://github.com/marko-php/marko-database/tree/0.18.0"
+            },
+            "time": "2026-12-19T01:12:35+00:00",
+            "published-time": "2026-12-19T05:24:22+00:00"
+        },
+        {
+            "name": "marko/database-sqlite",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-database-sqlite.git",
+                "reference": "0e25e93c1871e34d47c3704bc5f6454ae65f5245"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-database-sqlite/zipball/0e25e93c1871e34d47c3704bc5f6454ae65f5245",
+                "reference": "0e25e93c1871e34d47c3704bc5f6454ae65f5245",
+                "shasum": ""
+            },
+            "require": {
+                "ext-pdo": "*",
+                "ext-pdo_sqlite": "*",
+                "marko/core": "self.version",
+                "marko/database": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/media": "self.version",
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Database\\Sqlite\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "SQLite driver for Marko Framework Database Layer",
+            "support": {
+                "source": "https://github.com/marko-php/marko-database-sqlite/tree/0.18.0"
+            },
+            "time": "2026-12-17T17:13:56+00:00",
+            "published-time": "2026-12-19T05:22:26+00:00"
+        },
+        {
+            "name": "marko/encryption",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-encryption.git",
+                "reference": "9246cd633cceb7490445a433c819dfb5263aae44"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-encryption/zipball/9246cd633cceb7490445a433c819dfb5263aae44",
+                "reference": "9246cd633cceb7490445a433c819dfb5263aae44",
+                "shasum": ""
+            },
+            "require": {
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Encryption\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Encryption contracts for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-encryption/tree/0.18.0"
+            },
+            "time": "2026-12-18T13:21:58+00:00",
+            "published-time": "2026-12-19T05:21:49+00:00"
+        },
+        {
+            "name": "marko/hashing",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-hashing.git",
+                "reference": "9697e7344801ef32001749dadce5bd02de770c2f"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-hashing/zipball/9697e7344801ef32001749dadce5bd02de770c2f",
+                "reference": "9697e7344801ef32001749dadce5bd02de770c2f",
+                "shasum": ""
+            },
+            "require": {
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "php": "^8.6.0",
+                "psr/container": "^2.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Hashing\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Password hashing and verification for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-hashing/tree/0.18.0"
+            },
+            "time": "2026-12-18T14:21:02+00:00",
+            "published-time": "2026-12-19T05:21:45+00:00"
+        },
+        {
+            "name": "marko/ratelimiter",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-ratelimiter.git",
+                "reference": "2ee7095fae27f96c21c21ea266bf350c673e0673"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-ratelimiter/zipball/2ee7095fae27f96c21c21ea266bf350c673e0673",
+                "reference": "2ee7095fae27f96c21c21ea266bf350c673e0673",
+                "shasum": ""
+            },
+            "require": {
+                "marko/cache": "self.version",
+                "marko/clock": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/routing": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "marko/cache-array": "self.version",
+                "marko/cache-redis": "self.version",
+                "marko/redis": "self.version",
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\RateLimiter\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Rate limiting for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-ratelimiter/tree/0.18.0"
+            },
+            "time": "2026-12-18T15:55:10+00:00",
+            "published-time": "2026-12-19T05:24:56+00:00"
+        },
+        {
+            "name": "marko/routing",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-routing.git",
+                "reference": "e4288667327453aef97bbe10cf621cb809c85163"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-routing/zipball/e4288667327453aef97bbe10cf621cb809c85163",
+                "reference": "e4288667327453aef97bbe10cf621cb809c85163",
+                "shasum": ""
+            },
+            "require": {
+                "ext-fileinfo": "*",
+                "marko/clock": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0",
+                "psr/container": "^2.0"
+            },
+            "require-dev": {
+                "marko/env": "self.version",
+                "marko/errors": "self.version",
+                "marko/filesystem": "self.version",
+                "marko/filesystem-local": "self.version",
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "suggest": {
+                "marko/errors": "Report unexpected exceptions with their request to the ErrorReporterInterface classes in routing.error_reporters",
+                "marko/filesystem": "Serve files from a filesystem disk with FilesystemFileSource"
+            },
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Routing\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Marko Framework Routing",
+            "support": {
+                "source": "https://github.com/marko-php/marko-routing/tree/0.18.0"
+            },
+            "time": "2026-12-19T01:12:35+00:00",
+            "published-time": "2026-12-19T05:25:59+00:00"
+        },
+        {
+            "name": "marko/security",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-security.git",
+                "reference": "c268d63317db5959ff5c8ddce33d029f42f409e6"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-security/zipball/c268d63317db5959ff5c8ddce33d029f42f409e6",
+                "reference": "c268d63317db5959ff5c8ddce33d029f42f409e6",
+                "shasum": ""
+            },
+            "require": {
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/routing": "self.version",
+                "marko/session": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/authentication": "self.version",
+                "marko/cors": "self.version",
+                "marko/layout": "self.version",
+                "marko/testing": "self.version"
+            },
+            "suggest": {
+                "marko/authentication": "Rotates the CSRF token on login, logout and impersonation"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Security\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Security middleware for Marko Framework -- CSRF protection and security headers",
+            "support": {
+                "source": "https://github.com/marko-php/marko-security/tree/0.18.0"
+            },
+            "time": "2026-12-18T15:55:10+00:00",
+            "published-time": "2026-12-19T05:25:30+00:00"
+        },
+        {
+            "name": "marko/session",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-session.git",
+                "reference": "24ed13720ddc183ae0756f044809ee3dd099d326"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-session/zipball/24ed13720ddc183ae0756f044809ee3dd099d326",
+                "reference": "24ed13720ddc183ae0756f044809ee3dd099d326",
+                "shasum": ""
+            },
+            "require": {
+                "marko/clock": "self.version",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/routing": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Session\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Session interfaces and infrastructure for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-session/tree/0.18.0"
+            },
+            "time": "2026-12-18T15:55:10+00:00",
+            "published-time": "2026-12-19T05:25:53+00:00"
+        },
+        {
+            "name": "marko/session-file",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-session-file.git",
+                "reference": "7b3156f8cc2aad514a3aa7a0380a5c54d76a8b51"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-session-file/zipball/7b3156f8cc2aad514a3aa7a0380a5c54d76a8b51",
+                "reference": "7b3156f8cc2aad514a3aa7a0380a5c54d76a8b51",
+                "shasum": ""
+            },
+            "require": {
+                "marko/clock": "self.version",
+                "marko/core": "self.version",
+                "marko/session": "self.version",
+                "php": "^8.6.0",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Session\\File\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "File-based session driver for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-session-file/tree/0.18.0"
+            },
+            "time": "2026-12-18T15:55:10+00:00",
+            "published-time": "2026-12-19T05:25:42+00:00"
+        },
+        {
+            "name": "marko/validation",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-validation.git",
+                "reference": "6e72f0459b070630580301c646ee4ee2fcacc621"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-validation/zipball/6e72f0459b070630580301c646ee4ee2fcacc621",
+                "reference": "6e72f0459b070630580301c646ee4ee2fcacc621",
+                "shasum": ""
+            },
+            "require": {
+                "marko/core": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/routing": "self.version"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Validation\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Validation component for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-validation/tree/0.18.0"
+            },
+            "time": "2026-12-19T00:11:52+00:00",
+            "published-time": "2026-12-19T05:25:42+00:00"
+        },
+        {
+            "name": "marko/view",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-view.git",
+                "reference": "947ad6be092d1ad9215802856480ec19d3e1e56f"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-view/zipball/947ad6be092d1ad9215802856480ec19d3e1e56f",
+                "reference": "947ad6be092d1ad9215802856480ec19d3e1e56f",
+                "shasum": ""
+            },
+            "require": {
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/routing": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\View\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Marko Framework View - Templating interfaces and contracts",
+            "support": {
+                "source": "https://github.com/marko-php/marko-view/tree/0.18.0"
+            },
+            "time": "2026-12-17T20:30:22+00:00",
+            "published-time": "2026-12-19T05:25:03+00:00"
+        },
+        {
+            "name": "marko/view-latte",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-view-latte.git",
+                "reference": "7e85ef8d1de28ede5c8edbd2533a7ebf753d41d6"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-view-latte/zipball/7e85ef8d1de28ede5c8edbd2533a7ebf753d41d6",
+                "reference": "7e85ef8d1de28ede5c8edbd2533a7ebf753d41d6",
+                "shasum": ""
+            },
+            "require": {
+                "latte/latte": "^3.0",
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "marko/routing": "self.version",
+                "marko/view": "self.version",
+                "php": "^8.6.0"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "library",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\View\\Latte\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Latte templating driver for Marko Framework View",
+            "support": {
+                "source": "https://github.com/marko-php/marko-view-latte/tree/0.18.0"
+            },
+            "time": "2026-12-18T14:30:13+00:00",
+            "published-time": "2026-12-19T05:25:39+00:00"
+        },
+        {
+            "name": "psr/clock",
+            "version": "1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/php-fig/clock.git",
+                "reference": "e41a24703d4560fd0acb709162f73b8adfc3aa0d"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/php-fig/clock/zipball/e41a24703d4560fd0acb709162f73b8adfc3aa0d",
+                "reference": "e41a24703d4560fd0acb709162f73b8adfc3aa0d",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^7.0 || ^8.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Psr\\Clock\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "PHP-FIG",
+                    "homepage": "https://www.php-fig.org/"
+                }
+            ],
+            "description": "Common interface for reading the clock.",
+            "homepage": "https://github.com/php-fig/clock",
+            "keywords": [
+                "clock",
+                "now",
+                "psr",
+                "psr-20",
+                "time"
+            ],
+            "support": {
+                "issues": "https://github.com/php-fig/clock/issues",
+                "source": "https://github.com/php-fig/clock/tree/1.0.0"
+            },
+            "time": "2022-11-25T14:36:26+00:00",
+            "published-time": "2022-11-25T14:59:22+00:00"
+        },
+        {
+            "name": "psr/container",
+            "version": "2.0.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/php-fig/container.git",
+                "reference": "c71ecc56dfe541dbd90c5360474fbc405f8d5963"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/php-fig/container/zipball/c71ecc56dfe541dbd90c5360474fbc405f8d5963",
+                "reference": "c71ecc56dfe541dbd90c5360474fbc405f8d5963",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=7.4.0"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "2.0.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Psr\\Container\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "PHP-FIG",
+                    "homepage": "https://www.php-fig.org/"
+                }
+            ],
+            "description": "Common Container Interface (PHP FIG PSR-11)",
+            "homepage": "https://github.com/php-fig/container",
+            "keywords": [
+                "PSR-11",
+                "container",
+                "container-interface",
+                "container-interop",
+                "psr"
+            ],
+            "support": {
+                "issues": "https://github.com/php-fig/container/issues",
+                "source": "https://github.com/php-fig/container/tree/2.0.2"
+            },
+            "time": "2021-11-05T16:47:00+00:00",
+            "published-time": "2021-11-05T16:53:27+00:00"
+        },
+        {
+            "name": "symfony/polyfill-mbstring",
+            "version": "v1.44.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/polyfill-mbstring.git",
+                "reference": "405fab322b57b5de45db8af1b1ef00d2190c8637"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/polyfill-mbstring/zipball/405fab322b57b5de45db8af1b1ef00d2190c8637",
+                "reference": "405fab322b57b5de45db8af1b1ef00d2190c8637",
+                "shasum": ""
+            },
+            "require": {
+                "ext-iconv": "*",
+                "php": ">=7.2"
+            },
+            "provide": {
+                "ext-mbstring": "*"
+            },
+            "suggest": {
+                "ext-mbstring": "For best performance"
+            },
+            "type": "library",
+            "extra": {
+                "thanks": {
+                    "url": "https://github.com/symfony/polyfill",
+                    "name": "symfony/polyfill"
+                }
+            },
+            "autoload": {
+                "files": [
+                    "bootstrap.php"
+                ],
+                "psr-4": {
+                    "Symfony\\Polyfill\\Mbstring\\": ""
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Nicolas Grekas",
+                    "email": "p@tchwork.com"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Symfony polyfill for the Mbstring extension",
+            "homepage": "https://symfony.com",
+            "keywords": [
+                "compatibility",
+                "mbstring",
+                "polyfill",
+                "portable",
+                "shim"
+            ],
+            "support": {
+                "source": "https://github.com/symfony/polyfill-mbstring/tree/v1.44.1"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-12-05T12:29:41+00:00",
+            "published-time": "2026-12-05T15:40:28+00:00"
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {},
+    "platform-overrides": {
+        "php": "8.6.0"
+    },
+    "plugin-api-version": "2.11.0"
+}

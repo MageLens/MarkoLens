@@ -1,0 +1,17 @@
+{
+    "name": "markolens/sample-admin-twig",
+    "require": {
+        "marko/admin-panel-twig": "0.18.0",
+        "marko/database-sqlite": "0.18.0",
+        "marko/session-file": "0.18.0",
+        "marko/cache-array": "0.18.0",
+        "marko/hashing": "0.18.0",
+        "marko/cli": "0.18.0",
+        "twig/twig": "3.31.1"
+    },
+    "config": {
+        "platform": {
+            "php": "8.6.0"
+        }
+    }
+}

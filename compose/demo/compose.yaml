@@ -1,0 +1,25 @@
+# Copyright (c)  MageLens
+# SPDX-License-Identifier: Elastic-2.0
+# License: see LICENSE in the repository root.
+
+services:
+  web:
+    volumes:
+      - ${MARKO_APP}/database:/app/database
+  runner:
+    build:
+      context: ${MARKO_SUITE:?Missing native browser project}
+      dockerfile: ${MARKO_DEMO_DOCKERFILE:?Missing runner Dockerfile}
+      target: ${MARKO_RUNNER:?Missing browser runner}
+    user: "${MARKOLENS_UID}:${MARKOLENS_GID}"
+    shm_size: 1gb
+    network_mode: service:web
+    environment:
+      HOME: /tmp/browser
+      MARKO_BASE_URL: http://127.0.0.1:8080
+      MARKO_ROOT: /app
+    volumes:
+      - ${MARKO_APP}:/app:ro
+      - ${MARKO_APP}/database:/app/database
+    tmpfs:
+      - /app/storage:mode=1777

@@ -8,6 +8,23 @@ License: see LICENSE in the repository root.
 
 Use a disposable local test application with dependencies already installed. The project needs its standard `public/`, `storage/` and `vendor/` directories. Use test credentials and services. Application code runs normally and can still write to external databases.
 
+## Run the demo
+
+Use Bash, Git, tar and Docker Compose v2. From this directory, choose a command.
+
+| Template engine | Cypress | Playwright |
+| --- | --- | --- |
+| Twig (default) | `./install.sh --demo` | `./install.sh --playwright --demo` |
+| Latte | `./install.sh --latte --demo` | `./install.sh --playwright --latte --demo` |
+
+The installer fetches [MarkoSampleTests](https://github.com/MageLens/MarkoSampleTests) at the [pinned commit](demo/samples.commit) and extracts only the selected native project under `.runtime/<commit>/Test/`. It installs Marko Admin Panel 0.18.0 with the matching view package from the Composer lockfile. Both runners use Chrome for Testing. No host PHP, Composer, Node or browser installation is needed.
+
+The demo ignores any existing `MARKO_APP`. Each run uses a separate Compose project and a temporary SQLite database. The suite supplies a menu and a login notice. Before a signed-in journey it prepares a test editor through PHP CLI, outside measured requests. All five measured templates come from the installed panel. The temporary application, credentials, database and containers are removed on exit.
+
+Open the printed `coverage/index.html` path or inspect `coverage/coverage-summary.json`. Search for `partials/flash` to see the notice render on login and disappear on reload. In `dashboard/index` the loop for optional widgets stays uncovered. The report shows executable template lines. A condition can be covered even if the body never ran.
+
+Run `./bin/run-coverage` to reuse the last successful demo selection and its local suite without fetching the sample repository again. Reinstall with `--demo` to switch combinations or pick up a new pin. Installation stops if an existing copy differs from the selected commit. Move that copy aside to reinstall or rerun it with `./bin/run-coverage`. Successful exports replace the previous report, so save a copy of `coverage/` before switching if you want to compare runs.
+
 ## Tested configuration
 
 The initial release covers **Marko 0.18.0 on PHP 8.6.0** with one standard Marko view driver, either `marko/view-twig` with Twig 3.31.1 or `marko/view-latte` with Latte 3.1.11. The tests exercise default and custom suffixes, shared, transient and factory-created services, retained templates, loader switches and multiple resolvers with isolated cache identities. See [Reading the report](#reading-the-report) for measured constructs and [Runtime boundaries](#runtime-boundaries) for the limits of the integration.
@@ -31,6 +48,8 @@ docker compose build web report
 docker compose up --force-recreate --wait web
 echo "http://$(docker compose port web 8080)"
 ```
+
+With `MARKO_APP` set, `./install.sh` also builds both images and starts the server. Only `--demo` downloads sample tests.
 
 Point your browser tests at the printed loopback URL. For a fixed port, set `MARKOLENS_PORT` before starting. The default image uses the pinned official PHP 8.6 CLI image. To supply additional extensions, set `PHP_IMAGE` to a compatible PHP 8.6 CLI base before building.
 
