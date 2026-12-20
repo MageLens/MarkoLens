@@ -42,7 +42,8 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     saved-marko.twig saved-filesystem.twig macro-list-marko.twig macro-list-filesystem.twig \
     macro-from-marko.twig macro-from-filesystem.twig include-argument.twig include-expressions.twig \
     email-lines.latte email-same.latte repository.latte macro-block-marko.twig macro-block-filesystem.twig \
-    macro-inline-marko.twig macro-inline-filesystem.twig; do
+    macro-inline-marko.twig macro-inline-filesystem.twig \
+    cache-id.latte clone.latte clone-both.latte boot.latte; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -50,7 +51,16 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
     views="$work/fixture/app/catalog/resources/views"
-    if [[ $scenario == include-* ]]; then
+    if [[ $scenario == cache-id.latte || $scenario == clone*.latte || $scenario == boot.latte ]]; then
+        extension=latte
+        echo "<?php return ['latte_case' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        printf '\nEmail {$label}\n' > "$views/partial.email.latte"
+        case "$scenario" in
+            cache-id.latte) queries=('?id=prefix' '?id=prefix&cached=1' '?id=suffix' '?id=suffix&cached=1' '?id=opaque' '?id=opaque&cached=1') ;;
+            boot.latte) queries=('' '?cached=1' '?clone=1' '?clone=1&cached=1') ;;
+            *) queries=('' '?cached=1' '?alternate=1' '?alternate=1&cached=1' '?files=1' '?files=1&cached=1') ;;
+        esac
+    elif [[ $scenario == include-* ]]; then
         extension=twig
         queries=('' '?cached=1')
         echo "<?php return ['macros' => true];" > "$work/fixture/config/catalog.php"

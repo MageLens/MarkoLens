@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use App\Catalog\LatteDispatch;
 use Latte\Engine;
 use Latte\Loaders\FileLoader;
 use Marko\Config\{ConfigRepository, ConfigRepositoryInterface};
@@ -71,6 +72,10 @@ return [
                 $container->instance(Environment::class, $twig);
                 $container->instance('catalog.email', $twig);
             }
+        }
+
+        if ($config->has('catalog.latte_case')) {
+            LatteDispatch::boot($container, $config->getString('catalog.latte_case'));
         }
 
         if ($config->has('catalog.alternate')) {

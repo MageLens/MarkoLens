@@ -13,6 +13,8 @@ const [scenario, extension, url, output, report, baseline, ...queries] = process
 const twig = extension.endsWith('twig');
 const email = scenario.startsWith('email-');
 const repository = scenario.startsWith('repository.');
+const clones = scenario.startsWith('clone');
+const emailPartial = scenario === 'cache-id.latte' || scenario === 'boot.latte';
 const identity = scenario.endsWith('-first.twig');
 const embeds = scenario.endsWith('embed.twig');
 const nested = scenario === 'nested-embed.twig';
@@ -46,7 +48,7 @@ function expectedTotals() {
     if (inlineMacros) return { covered: 1, total: 25 };
     if (dispatch) return { covered: reverse ? 1 : 2, total: 25 };
     if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
-    if (!twig) return { covered: 14 + Number(email || repository), total: 20 + Number(email) };
+    if (!twig) return { covered: 14 + Number(email || repository || emailPartial), total: 20 + Number(email || emailPartial || clones) };
     return { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) };
 }
 
@@ -200,7 +202,11 @@ try {
             const line = scenario.startsWith('email-lines.') ? 1 : 6;
             assert.deepEqual(files[view('unused.email')].lines, { [line]: alternateRenders });
         }
-        assert.deepEqual(files[view('partial')].lines, { 1: hits });
+        if (emailPartial || clones) {
+            paths.push(view('partial.email'));
+            assert.deepEqual(files[view('partial.email')].lines, { 2: emailPartial ? hits : 0 });
+        }
+        assert.deepEqual(files[view('partial')].lines, { 1: scenario === 'clone-both.latte' ? 2 * hits : hits });
         const index = { 2: hits, 3: hits, 4: hits, 6: 0, 8: hits, 9: hits };
         index[twig ? 18 : 10] = hits;
         if (identity) index[19] = hits;
@@ -257,7 +263,7 @@ try {
     await page.getByRole('link', { name: 'Coverage report' }).click();
     await page.getByLabel('Search paths').fill(extension);
     await page.getByLabel('Sort by').selectOption('ascending');
-    const firstUncovered = coalesce || imports || includes ? 'footer' : embeds || dispatch || saved ? 'details' : 'unused';
+    const firstUncovered = coalesce || imports || includes ? 'footer' : embeds || dispatch || saved ? 'details' : clones ? 'partial.email' : 'unused';
     assert.equal(await page.locator('#entries a').first().textContent(), view(firstUncovered));
 
     let missedNotices = 0;

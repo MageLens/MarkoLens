@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Controller;
 
+use App\Catalog\LatteDispatch;
 use App\Catalog\TwigDispatch;
 use Latte\Engine;
 use Latte\Loaders\FileLoader;
@@ -97,6 +98,8 @@ final class CatalogController
                 $inline = "{{ include('preview.twig') }}";
             }
             $partial = $twig->createTemplate($inline, $preview)->render();
+        } elseif ($config->has('catalog.latte_case')) {
+            $partial = LatteDispatch::partial($this->container, $config->getString('catalog.latte_case'));
         } else {
             $latte = $this->container->get($preview ?? Engine::class);
             if ($latte === $this->container->get($preview ?? Engine::class)) {
