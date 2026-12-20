@@ -48,7 +48,10 @@ function expectedTotals() {
     if (inlineMacros) return { covered: 1, total: 25 };
     if (dispatch) return { covered: reverse ? 1 : 2, total: 25 };
     if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
-    if (!twig) return { covered: 14 + Number(email || repository || emailPartial), total: 20 + Number(email || emailPartial || clones) };
+    if (!twig) return {
+        covered: 14 + Number(email || repository || emailPartial),
+        total: 20 + Number(email || emailPartial || clones),
+    };
     return { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) };
 }
 

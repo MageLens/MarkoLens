@@ -44,6 +44,7 @@ final class LatteDispatch
         // This engine compiles and retains the other file before the container sees it.
         $email = new Engine();
         $email->setCacheDirectory(dirname(__DIR__, 3) . '/storage/email');
+        $email->warmupCache($resolver->resolve(self::NAME));
         $email->setLoader(new ModuleLoader($resolver));
         $email->warmupCache(self::NAME);
         $container->instance('catalog.emailPartial', $email->createTemplate(self::NAME, self::DATA));
@@ -76,7 +77,7 @@ final class LatteDispatch
 
     private static function customId(Engine $engine, TemplateResolverInterface $resolver, string $tenant): string
     {
-        $engine->setLoader(new class ($resolver, $tenant) extends ModuleLoader {
+        $loader = new class ($resolver, $tenant) extends ModuleLoader {
             public function __construct(TemplateResolverInterface $resolver, private string $tenant)
             {
                 parent::__construct($resolver);
@@ -90,8 +91,12 @@ final class LatteDispatch
                     'opaque' => hash('sha256', $this->tenant . ':' . $name),
                 };
             }
-        });
-        return $engine->renderToString(self::NAME, self::DATA);
+        };
+        $html = $engine->setLoader($loader)->renderToString(self::NAME, self::DATA);
+        if ($engine->getLoader() !== $loader) {
+            throw new LogicException('Rendering replaced the custom loader');
+        }
+        return $html;
     }
 
     private static function clones(Engine $engine, string $file, TemplateResolverInterface $alternate, bool $both): string
@@ -101,7 +106,11 @@ final class LatteDispatch
         foreach (isset($_GET['files']) ? array_reverse($loaders) : $loaders as $name => $loader) {
             $templates[$name] = $engine->setLoader($loader)->createTemplate($name, self::DATA);
         }
+        $email = $engine->setLoader(new FileLoader())->createTemplate($alternate->resolve(self::NAME), self::DATA);
         $engine->setLoader($original);
+        if (trim(self::render(clone $email)) !== 'Email Open today') {
+            throw new LogicException('Unexpected filesystem-only preview');
+        }
         $preview = self::render(clone $templates[$file]);
         if (isset($_GET['alternate'])) {
             $engine->setLoader(new ModuleLoader($alternate));
