@@ -88,6 +88,36 @@ final class TwigDispatch
         return Response::html($html);
     }
 
+    public static function restoreChain(Environment $twig, LoaderInterface $original, string $variant): void
+    {
+        $preview = $twig->getLoader();
+        $ready = false;
+        $lazy = (static function () use ($original, &$ready) {
+            if (!$ready) {
+                throw new LogicException('The chain was evaluated before its first use');
+            }
+            yield $original;
+        })();
+        $chain = match ($variant) {
+            'chain-array.twig' => new ChainLoader([$original]),
+            'chain-iterator.twig' => new ChainLoader(new \ArrayIterator([$original])),
+            'nested' => new ChainLoader(new \ArrayIterator([new ChainLoader($lazy)])),
+            default => new ChainLoader($lazy),
+        };
+        $twig->setLoader($chain);
+        if ($variant === 'appended') {
+            // Both children have selected this file. Marko must remain first.
+            $chain->addLoader($preview);
+        }
+        $ready = true;
+        if ($variant === 'explicit' || $variant === 'appended') {
+            $expected = $variant === 'appended' ? [$original, $preview] : [$original];
+            if ($chain->getLoaders() !== $expected || $chain->getLoaders() !== $expected) {
+                throw new LogicException('Materializing the chain changed its children');
+            }
+        }
+    }
+
     public static function footer(Environment $twig, LoaderInterface $original, array $data, string $preview): TemplateWrapper
     {
         $variant = $_GET['chain'] ?? 'single';

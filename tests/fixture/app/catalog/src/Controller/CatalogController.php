@@ -32,6 +32,13 @@ final class CatalogController
     public function index(): Response
     {
         $config = $this->container->get(ConfigRepositoryInterface::class);
+        if ($config->has('catalog.macros')) {
+            $twig = $this->container->get(Environment::class);
+            if (isset($_GET['invalidate'])) {
+                $twig->removeCache('catalog::details');
+            }
+            return Response::html($twig->render('catalog::index', ['shop' => 'Market']));
+        }
         if ($config->has('catalog.dispatch')) {
             return TwigDispatch::page($this->container->get(Environment::class), $config->getString('catalog.dispatch'));
         }
@@ -122,7 +129,13 @@ final class CatalogController
                 }
                 // With a separate root Twig uses the same absolute key as Marko.
                 $page->setLoader(new FilesystemLoader(dirname($footer), dirname(__DIR__, 4) . '/public'));
-                if ($config->has('catalog.identity')) {
+                if ($config->has('catalog.chain')) {
+                    $wrapper = $page->load(basename($footer));
+                    if ($wrapper !== $this->container->get('catalog.footer')) {
+                        throw new \LogicException('The preview did not reuse the saved wrapper');
+                    }
+                    $html = $wrapper->render($data);
+                } elseif ($config->has('catalog.identity')) {
                     $wrapper = $page->load(basename($footer));
                     $html = $wrapper->render($data);
                     $identity = $wrapper->getTemplateName() . '|' . trim($html);
@@ -133,7 +146,9 @@ final class CatalogController
                 $page->setLoader(new FileLoader());
                 $html = $page->renderToString($footer, $data);
             }
-            if ($page instanceof Environment && isset($_GET['theme'])) {
+            if ($config->has('catalog.chain')) {
+                TwigDispatch::restoreChain($page, $original, $_GET['chain'] ?? $config->getString('catalog.chain'));
+            } elseif ($page instanceof Environment && isset($_GET['theme'])) {
                 $theme = new FilesystemLoader(dirname(__DIR__, 4) . '/theme');
                 $page->setLoader(new ChainLoader([$theme, $original]));
                 if (trim($page->render('catalog::unused', ['notice' => 'preview'])) !== 'Theme preview') {

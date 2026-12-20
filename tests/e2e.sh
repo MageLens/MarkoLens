@@ -36,7 +36,9 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     email-lines.twig email-same.twig repository.twig marko-first.twig filesystem-first.twig \
     embed.twig nested-embed.twig inline-marko-first.twig inline-filesystem-first.twig inline-before.twig inline-after.twig \
     block-marko.twig block-filesystem.twig macro-marko.twig macro-filesystem.twig macro-owner.twig \
-    wrapper-filesystem.twig wrapper-marko.twig; do
+    wrapper-filesystem.twig wrapper-marko.twig coalesce.twig \
+    import-call.twig import-only.twig import-twice.twig import-last.twig \
+    chain-array.twig chain-iterator.twig chain-generator.twig; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -44,7 +46,61 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
     views="$work/fixture/app/catalog/resources/views"
-    if [[ $scenario == block-* || $scenario == macro-* ]]; then
+    if [[ $scenario == coalesce.twig || $scenario == import-* ]]; then
+        extension=twig
+        echo "<?php return ['macros' => true];" > "$work/fixture/config/catalog.php"
+        if [[ $scenario == coalesce.twig ]]; then
+            queries=('' '?cached=1')
+            cat > "$views/index.twig" <<'TWIG'
+{% import 'catalog::details' as ui %}
+{{ ui.card(shop) ?? 'unknown' }}
+{% from 'catalog::details' import badge as tag %}
+{{ tag(shop) ?? 'unknown' }}
+{% macro local(s) %}{{ s }}{% endmacro %}
+{{ _self.local(shop) ?? 'unknown' }}
+{{ ui.label(shop) }}
+{{ ui.label(_self.local(shop)) }}
+{{ ui.standard(shop)|default('unknown') }}
+{{ ui.choice(shop) ?: 'unknown' }}
+{{ ui.unused is defined ? 'defined' : 'missing' }}
+{{ ui.missing(shop) ?? 'fallback' }}
+TWIG
+            cat > "$views/details.twig" <<'TWIG'
+{% macro card(s) %}<small>{{ s }}</small>{% endmacro %}
+{% macro badge(s) %}<b>{{ s }}</b>{% endmacro %}
+{% macro label(s) %}{{ s }}{% endmacro %}
+{% macro standard(s) %}{{ s }}{% endmacro %}
+{% macro choice(s) %}{{ s }}{% endmacro %}
+{% macro unused(s) %}{{ s }}{% endmacro %}
+TWIG
+        else
+            queries=('?invalidate=1' '?invalidate=1&cached=1' '' '?cached=1')
+            cat > "$views/details.twig" <<'TWIG'
+{% macro card(s) %}
+<small>{{ s }}</small>
+{% endmacro %}
+{{ shop }}
+TWIG
+            {
+                if [[ $scenario == import-last.twig ]]; then echo "{% include 'catalog::details' %}"; fi
+                echo "{% import 'catalog::details' as ui %}"
+                if [[ $scenario != import-only.twig ]]; then echo '{{ ui.card(shop) }}'; fi
+                if [[ $scenario == import-twice.twig ]]; then
+                    echo "{% import 'catalog::details' as other %}"
+                    echo '{{ other.card(shop) }}'
+                fi
+                if [[ $scenario != import-last.twig ]]; then echo "{% include 'catalog::details' %}"; fi
+            } > "$views/index.twig"
+        fi
+    elif [[ $scenario == chain-* ]]; then
+        extension=twig
+        echo "<?php return ['restore_loader' => true, 'retain_footer' => true, 'chain' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        if [[ $scenario == chain-generator.twig ]]; then
+            for mode in explicit nested appended; do
+                queries+=("?chain=$mode" "?chain=$mode&cached=1")
+            done
+        fi
+    elif [[ $scenario == block-* || $scenario == macro-* ]]; then
         extension=twig
         queries=('' '?cached=1' '?distinct=1' '?distinct=1&cached=1' '?error=1' '?again=1')
         echo "<?php return ['dispatch' => '$scenario'];" > "$work/fixture/config/catalog.php"
@@ -168,7 +224,7 @@ TWIG
     fi
     if [[ $extension == html.twig ]]; then
         echo '{{ catalogMessage is visible ? preview_message(catalogMessage)|preview_label }}' > "$work/fixture/app/catalog/resources/views/partial.html.twig"
-    elif [[ $extension == retained.twig || $scenario == inline-before.twig || $scenario == inline-after.twig ]]; then
+    elif [[ $extension == retained.twig || $scenario == chain-* || $scenario == inline-before.twig || $scenario == inline-after.twig ]]; then
         # Keep the output and include probes on separate lines, as in the original.
         sed -e "s/{% set content = include('catalog::footer') %}/{{/" -e 's/{{ content }}/    include(footer) }}/' \
             tests/fixture/app/catalog/resources/views/index.twig > "$work/fixture/app/catalog/resources/views/index.$extension"

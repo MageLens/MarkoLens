@@ -20,17 +20,43 @@ const block = scenario.startsWith('block-');
 const dispatch = block || scenario.startsWith('macro-');
 const reverse = scenario.endsWith('-filesystem.twig');
 const owner = scenario === 'macro-owner.twig';
+const coalesce = scenario === 'coalesce.twig';
+const imports = {
+    'import-call.twig': { lines: [2, 3], calls: 1 },
+    'import-only.twig': { lines: [2], calls: 0 },
+    'import-twice.twig': { lines: [2, 4, 5], calls: 2 },
+    'import-last.twig': { lines: [1, 3], calls: 1 },
+}[scenario];
 const expected = expectedTotals();
 const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
 
 function expectedTotals() {
+    if (coalesce) return { covered: 15, total: 36 };
+    if (imports) return { covered: imports.lines.length + 1 + Number(imports.calls > 0), total: 22 + imports.lines.length };
     if (owner) return { covered: 6, total: 29 };
     if (block) return { covered: reverse ? 1 : 3, total: 26 };
     if (dispatch) return { covered: reverse ? 1 : 2, total: 25 };
     if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
     if (!twig) return { covered: 14, total: 20 };
     return { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) };
+}
+
+function checkMacros(pageText, hits) {
+    const text = pageText.trim().replace(/\s+/g, ' ');
+    if (coalesce) {
+        assert.equal(text, '<small>Market</small> <b>Market</b> Market Market Market Market Market defined fallback');
+        // Twig evaluates the non-null left operand twice. The defined test only checks existence.
+        checkIndex({
+            2: hits, 4: hits, 5: 3 * hits, 6: hits, 7: hits, 8: hits,
+            9: hits, 10: hits, 11: hits, 12: hits,
+        }, { 1: 2 * hits, 2: 2 * hits, 3: 2 * hits, 4: hits, 5: 2 * hits, 6: 0 }, expected);
+        return;
+    }
+    const cards = Array(imports.calls).fill('<small>Market</small>');
+    assert.equal(text, (scenario === 'import-last.twig' ? ['Market', ...cards] : [...cards, 'Market']).join(' '));
+    const index = Object.fromEntries(imports.lines.map(line => [line, hits]));
+    checkIndex(index, { 2: imports.calls * hits, 4: hits }, expected);
 }
 
 function checkDispatch(pageText, hits, failures) {
@@ -88,6 +114,10 @@ try {
         assert.equal(response.status(), 200);
         const plainHtml = readFileSync(resolve(baseline, `${offset}.html`), 'utf8');
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
+        if (coalesce || imports) {
+            checkMacros(plainHtml, hits);
+            continue;
+        }
         if (dispatch) {
             if (params.has('error')) failures++;
             checkDispatch(plainHtml, hits, failures);
@@ -183,7 +213,8 @@ try {
     await page.getByRole('link', { name: 'Coverage report' }).click();
     await page.getByLabel('Search paths').fill(extension);
     await page.getByLabel('Sort by').selectOption('ascending');
-    assert.equal(await page.locator('#entries a').first().textContent(), view(embeds || dispatch ? 'details' : 'unused'));
+    const firstUncovered = coalesce || imports ? 'footer' : embeds || dispatch ? 'details' : 'unused';
+    assert.equal(await page.locator('#entries a').first().textContent(), view(firstUncovered));
 
     let missedNotices = 0;
     for (const { path, href } of data.files) {
@@ -199,7 +230,7 @@ try {
         missedNotices += await page.locator('tr.line.uncovered').filter({ hasText: 'notice' }).count();
         assert.equal(await page.locator('td.code input').count(), 0, 'Source HTML must be escaped');
     }
-    assert.equal(missedNotices, repository || dispatch ? 2 : 3);
+    assert.equal(missedNotices, repository || dispatch || coalesce || imports ? 2 : 3);
     console.log(`.${scenario} passed with fresh and cached templates`);
 } finally {
     await browser.close();
