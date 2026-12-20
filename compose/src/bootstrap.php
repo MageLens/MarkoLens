@@ -28,7 +28,6 @@ if ($coverage->engineClass === Environment::class) {
     $loader->addPsr4('MageLens\\TwigCodeCoverage\\', __DIR__ . '/twig-code-coverage');
     $loader->register(prepend: true);
 } else {
-    require __DIR__ . '/LatteCoverage.php';
     // Prebuilt services registered with instance() bypass createProxy, including named bindings.
     foreach ($app->container->resolvedInstances() as $instance) {
         $coverage->observe($instance);

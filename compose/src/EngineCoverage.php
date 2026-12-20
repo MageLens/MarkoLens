@@ -67,6 +67,9 @@ final class EngineCoverage
             TwigLoaderHooks::register();
             return;
         }
+        // Register before a boot callback can warm Latte's template classes.
+        require_once __DIR__ . '/LatteCoverage.php';
+        LatteCoverage::register();
         $container->setPluginInterceptor(new EngineInterceptor($container->get(PluginInterceptor::class), $this));
     }
 

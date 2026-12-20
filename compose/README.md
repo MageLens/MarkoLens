@@ -27,7 +27,7 @@ MarkoLens detects the installed Marko view module independently of `view.extensi
 
 MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report.
 
-You can save a Marko loader during boot, switch to a filesystem loader and restore the original loader on the same engine. Only Marko renders count, even when both loaders refer to the same file. Latte checks the active loader when the template runs, since a restored loader can reuse a class compiled during a filesystem preview.
+You can save a Marko loader during boot, switch to a filesystem loader and restore the original loader on the same engine. Only Marko renders count, even when both loaders refer to the same file. MarkoLens observes the physical path returned by Marko's Latte loader during cache selection and associates it with the template instance that Latte creates. A later loader switch preserves that template's source. Filesystem previews stay excluded even if they reuse the same compiled class.
 
 Twig keeps the application's loaders and their order. Controllers can inspect a `ChainLoader`, add loaders or build a new chain around a saved Marko loader after boot. MarkoLens observes which loader supplies a cache key or source during each load. When an earlier theme loader serves a template, the corresponding Marko file stays uncovered.
 
@@ -38,6 +38,8 @@ MarkoLens tracks the loader that supplied each template. Displays, blocks and im
 Twig can compile a Marko template during boot and retain its `TemplateWrapper` for later use. MarkoLens adds probes at compilation and starts counting just before request handling. Rendering that wrapper during the request counts, including through `{{ include(footer) }}`. Boot renders contribute no hits.
 
 An `import` or `from` with a list of candidates uses the loader that supplied Twig's winning template. That choice belongs to the macro alias. Importing a saved wrapper skips resolution, so MarkoLens checks the active execution or enclosing template, then the selection recorded for the current loader. This lets a restored Marko loader reuse a wrapper after a filesystem preview. Importing a macro alone does not run the template body.
+
+Local `block('detail')` calls and nested block declarations inherit the macro's loader choice. An explicit `block('detail', template)` follows the selected template. Named and anonymous inline templates track their own macro aliases so file-backed macro calls can count even when the inline template compiles first. The inline source itself adds no lines to the report.
 
 Wrapping the original loader in a new `ChainLoader` preserves an existing wrapper's selection. A subsequent lookup by name can still select a theme override. MarkoLens observes chain construction and `addLoader()`. When Twig calls `getLoaders()`, MarkoLens records the returned children in order, including those from iterators and generators. It never forces a lazy iterator to run or asks a loader to resolve a saved wrapper again.
 
@@ -66,7 +68,7 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 - Twig compiles an `embed` and its block overrides into the enclosing source file. Nested embeds inherit the enclosing render's eligibility, including when a block runs through `renderBlock()`. A parent block only gets hits if its own body runs.
 - A macro body counts each time Twig executes it. In the tested Twig version, `ui.card(shop) ?? 'unknown'` can call the macro twice, once to check for null and again to produce the result. Checking `ui.card is defined` never runs the body.
 - Twig sources without a file path, including named and anonymous `createTemplate()` strings, are omitted. Files rendered or included by those templates still count.
-- Each Twig probe stores the physical source's canonical project-relative path. Different engines can use the same logical name for different files. Aliases count together only when they resolve to the same physical path. For example, a second resolver can select `unused.email.twig` for `catalog::unused` while the default resolver selects `unused.twig`.
+- Both drivers record canonical project-relative paths. Different engines can use the same logical name for different files. Aliases count together only when they resolve to the same physical path. For example, a second resolver can select `unused.email.latte` for `catalog::unused` while the default resolver selects `unused.latte`.
 - The startup inventory uses the application's default resolver and qualified module names. A `.twig` inventory also discovers `.email.twig` files. Export rejects hits on project files or lines absent from the inventory. It also checks each inventoried path and source hash before publishing a report. Only local project files are eligible.
 - The report includes active templates that no request rendered. It rejects a run with no requests or a changed inventoried source. Recreate the container for a fresh run.
 - Coverage is server-side. It does not measure browser JavaScript, ordinary PHP, individual condition outcomes or every engine-specific tag.

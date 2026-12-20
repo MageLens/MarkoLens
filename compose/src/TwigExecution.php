@@ -131,8 +131,23 @@ final class TwigExecution
             ?? ($engine ? $this->selected($engine->getLoader()) : null) ?? $this->latest ?? false;
     }
 
-    public function enter(Environment $engine): void
+    // Twig passes the evaluated name straight to its local block dispatcher.
+    // Only that block can inherit this alias, even when both loaders share $this.
+    public function localBlock(mixed $name): mixed
     {
+        if ($this->scope->loader === null && is_string($name)) {
+            $this->scope->localBlock = $name;
+        }
+        return $name;
+    }
+
+    public function enter(Environment $engine, ?string $block = null): void
+    {
+        if ($block !== null && $block === $this->scope->localBlock && $this->scope->marko !== null) {
+            $this->scope->localBlock = null;
+            $this->push($this->scope->marko);
+            return;
+        }
         $loader = $engine->getLoader();
         $this->push($this->enclosing?->current($engine) ?? $this->selected($loader) ?? $this->latest ?? false, $loader);
     }
@@ -165,6 +180,7 @@ final class TwigExecution
 // A local import shadows its enclosing alias only until this scope returns.
 final class TwigScope
 {
+    public ?string $localBlock = null;
     public ?string $importing = null;
     public ?Environment $importEngine = null;
     public bool $global = false;

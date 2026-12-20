@@ -102,10 +102,10 @@ final class TwigLoaderHooks
             }
         };
 
-        // Either loader can compile a shared file first. Prepare the parser
-        // only at compilation, leaving Twig's class names and cache untouched.
-        $compile = static function (Environment $engine, array $params) use ($prepared): void {
-            if (!isset($prepared[$engine]) && Coverage::projectPath($params[0]->getPath()) !== null) {
+        // Even a string compiled first can import macros from different loaders.
+        // Wait until compilation so the application can still register extensions.
+        $compile = static function (Environment $engine) use ($prepared): void {
+            if (!isset($prepared[$engine])) {
                 TwigRuntime::instrument($engine);
                 $prepared[$engine] = true;
             }

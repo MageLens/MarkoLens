@@ -180,9 +180,11 @@ TWIG
 <h1>{{ title }}</h1>
 TWIG
         elif [[ $scenario == macro-block-* ]]; then
+            # A bare name equal to the compiled template's name takes Twig's
+            # self shortcut. A list always asks the environment for the owner.
             cat > "$views/index.twig" <<'TWIG'
 {% macro card(shop, outer) %}
-{% set other = block('external', outer) %}
+{% set other = block('external', [outer]) %}
 {{ block('panel') }}
 {% endmacro %}
 {% if not available %}
