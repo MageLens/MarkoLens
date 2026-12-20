@@ -393,6 +393,12 @@ TWIG
         sed -e "s/{% set content = include('catalog::footer') %}/{{/" -e 's/{{ content }}/    include(footer) }}/' \
             tests/fixture/app/catalog/resources/views/index.twig > "$work/fixture/app/catalog/resources/views/index.$extension"
     fi
+    if [[ $scenario == twig ]]; then
+        echo '<?php function neverCalled(): int { return 12; }' > "$work/fixture/app/catalog/Archive.php"
+        echo 'window.addFee = cost => cost + 1;' > "$work/fixture/public/fee.js"
+        echo 'window.offline = true;' > "$work/fixture/public/offline.mjs"
+        echo 'window.fail = true;' > "$work/fixture/public/ignored.spec.js"
+    fi
     cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"
     composer install --working-dir="$MARKO_APP" --no-interaction --no-plugins --no-scripts --no-progress
@@ -443,6 +449,18 @@ TWIG
     diff -ru "$work/fixture/modules" "$MARKO_APP/modules"
 
     cp -R "$work/report" "$work/saved"
+    if [[ $scenario == twig ]]; then
+        for path in app/catalog/Archive.php public/fee.js; do
+            echo 'Changed' >> "$MARKO_APP/$path"
+            if "$report" "$work/report" >"$work/log" 2>&1; then
+                echo "Accepted hits against a changed file $path" >&2
+                exit 1
+            fi
+            grep -F "$path" "$work/log"
+            diff -ru "$work/saved" "$work/report"
+            cp "$work/fixture/$path" "$MARKO_APP/$path"
+        done
+    fi
     echo 'Changed' >> "$MARKO_APP/app/catalog/resources/views/index.$extension"
     if "$report" "$work/report" >"$work/log" 2>&1; then
         echo 'Accepted hits against a changed template' >&2

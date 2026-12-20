@@ -1,0 +1,8 @@
+{
+  "name": "markolens-instrument",
+  "private": true,
+  "license": "Elastic-2.0",
+  "dependencies": {
+    "istanbul-lib-instrument": "6.0.3"
+  }
+}

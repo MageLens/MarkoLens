@@ -6,11 +6,13 @@ License: see LICENSE in the repository root.
 
 # MarkoLens
 
-MarkoLens shows which Twig or Latte template lines a browser test executed in a [Marko PHP](https://github.com/marko-php/marko) application. Its offline report uses the [MageLens directory and source pages](https://github.com/MageLens/MageLens/tree/v1.11.1/compose/bin/combined-report) and [Core coverage components](https://github.com/MageLens/Core/tree/v0.3.0/shared-coverage). The JSON summary contains project-relative source paths and hit counts.
+MarkoLens shows which PHP lines, JavaScript statements and Twig or Latte template lines a browser test executed in a [Marko PHP](https://github.com/marko-php/marko) application. Its offline report uses the [MageLens directory and source pages](https://github.com/MageLens/MageLens/tree/v1.11.1/compose/bin/combined-report) and [Core coverage components](https://github.com/MageLens/Core/tree/v0.3.0/shared-coverage). The JSON summary contains project-relative source paths and hit counts.
 
 [**Explore the demo reports**](https://magelens.github.io/MarkoLens/) · [Sample tests](https://github.com/MageLens/MarkoSampleTests) · [CI artifacts](https://github.com/MageLens/MarkoLens/actions/workflows/demo-reports.yml)
 
 <!-- coverage-badges:start -->
+[![PHP lines](https://magelens.github.io/MarkoLens/php.svg)](https://magelens.github.io/MarkoLens/)
+[![JavaScript statements](https://magelens.github.io/MarkoLens/js.svg)](https://magelens.github.io/MarkoLens/)
 [![Twig template lines](https://magelens.github.io/MarkoLens/twig.svg)](https://magelens.github.io/MarkoLens/)
 [![Latte template lines](https://magelens.github.io/MarkoLens/latte.svg)](https://magelens.github.io/MarkoLens/)
 <!-- coverage-badges:end -->
@@ -24,7 +26,7 @@ cd compose
 ./install.sh --demo
 ```
 
-Open `coverage/index.html`. The installer fetches the [pinned MarkoSampleTests commit](compose/demo/samples.commit), installs [Marko Admin Panel](https://packagist.org/packages/marko/admin-panel) 0.18.0 in a disposable project and runs three browser tests. Each test prepares its own data. PHP, Composer, Node and the browser run in containers.
+Open `coverage/index.html`. The installer fetches the [pinned MarkoSampleTests commit](compose/demo/samples.commit), installs [Marko Admin Panel](https://packagist.org/packages/marko/admin-panel) 0.18.0 in a disposable project and runs four browser tests. Each test prepares its own data. PHP, Composer, Node and the browser run in containers.
 
 | Templates | Cypress | Playwright |
 | --- | --- | --- |
@@ -33,11 +35,17 @@ Open `coverage/index.html`. The installer fetches the [pinned MarkoSampleTests c
 
 Run `./bin/run-coverage` to repeat the last successful demo with a fresh database. [See the demo instructions](compose/README.md#run-the-demo) for setup, report paths and recovery.
 
-The tests cover guest redirection, permission-filtered navigation and the [one-time message behavior fixed in Marko #1183](https://github.com/marko-php/marko/pull/1183). Search for `dashboard/index` in the report. The optional widget loop stays uncovered. The sign-in notice in `partials/flash` runs twice across the three tests, once for each successful login.
+The tests cover guest redirection, permission-filtered navigation, the [one-time message behavior fixed in Marko #1183](https://github.com/marko-php/marko/pull/1183) and filtering article drafts. The sample module contributes a dashboard widget through Marko's widget API. It supplies the browser script because the upstream pages have no JavaScript.
+
+| Measurement | Demo scope | Example to open |
+| --- | --- | --- |
+| PHP lines | Admin Panel and the sample module | `LoginController.php` shows the successful login path and missed error paths. |
+| JavaScript statements | The widget's `public/drafts.js` | Filtering and clearing run the handler twice. The empty result message stays uncovered. |
+| Template lines | All five upstream templates for the selected engine | `dashboard/index` shows the widget loop. `partials/flash` displays the notice once per sign-in. |
 
 ## Run against your application
 
-Follow the [Compose quick start](compose/README.md). You can copy `compose/` on its own. It contains the PHP server and a separate report image. Only the server mounts the application, read-only.
+Follow the [Compose quick start](compose/README.md). You can copy `compose/` on its own. It contains the PHP server and a separate report image. Only the server mounts the application, read-only. MarkoLens scans local PHP in `app/` and `modules/` and scripts in `public/`. Use [MARKOLENS_VENDOR_ROOTS](compose/README.md#php-and-javascript-coverage) to include selected Composer packages in PHP coverage. Reports include original source code.
 
 ## Initial support
 
@@ -114,15 +122,17 @@ The tests verify individual line counts, conditional attributes, ordinary and gr
 
 ## How it works
 
+[MageLens PCOV](https://github.com/MageLens/PCOV/tree/v2.1.4) records PHP execution for HTTP requests. MageLens's PHP report helper uses php-code-coverage to include unvisited files. Istanbul instruments copies of public scripts. The browser sends cumulative counters to the local coverage server. The directory view groups JavaScript statements by source line, while the JavaScript percentage counts statements individually.
+
 Marko resolves both short and qualified template names. Each physical file appears once in the report. [MageLens/TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) maps Twig source lines, references and fingerprints using the application's Twig environment. A Marko runtime adapter records executed Twig nodes. Latte uses a compiler pass for both inventory and counters. The report merges request records across fresh and cached renders and checks source hashes.
 
 The web image uses the same OpenTelemetry PHP extension as MageLens. MarkoLens compiles the canonical project-relative source path into Twig probes. Hooks observe which loader supplied each template and let Twig reuse its own classes and wrappers. Counters start immediately before HTTP request handling, so templates retained from boot can record later executions. The collector runs locally and installs no telemetry exporter.
 
-The report image pins MageLens 1.11.1 by archive digest and Core 0.3.0 by npm lockfile. MarkoLens passes verified source text and line hits to MageLens’s `scopedFile`, `writeTree` and `directoryView`. Core supplies the overview, line states, metrics, templates, styles and browser script. When updating MageLens, check the imported modules under `compose/bin/` against the pinned release.
+Both images pin MageLens 1.11.1 by archive digest. The report image pins Core 0.3.0 by npm lockfile. MarkoLens passes verified source text and line hits to MageLens’s `scopedFile` and `writeTree`. Core supplies the overview, line states, metrics, templates, styles and browser script. See the [Core reuse review](docs/core-reuse.md) for the code shared with PHPLens and MageLens and the proposed extraction order.
 
 ## Demo reports in CI
 
-[Demo reports](.github/workflows/demo-reports.yml) runs the same four installer commands on pull requests, pushes to `main` and manual dispatch. The workflow checks the three native test outcomes, five upstream templates, expected uncovered lines and matching source hashes and line counts across runners for each engine. Download the combined `markolens-demo-reports` artifact and open `index.html` to review a pull request offline.
+[Demo reports](.github/workflows/demo-reports.yml) runs the same four installer commands on pull requests, pushes to `main` and manual dispatch. The workflow checks the four native test outcomes, five upstream templates, PHP controller hits, JavaScript statement and branch counts and matching source hashes and counters across runners. PHP and JavaScript must also agree across view engines. Download the combined `markolens-demo-reports` artifact and open `index.html` to review a pull request offline.
 
 Successful runs on `main` publish the four reports and README badges to GitHub Pages. Select **GitHub Actions** as the Pages source in the repository settings before the first deployment. Pull requests only produce artifacts. Rerun all four jobs together to assemble a new set of reports from one attempt.
 

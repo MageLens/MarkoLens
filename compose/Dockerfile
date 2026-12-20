@@ -8,6 +8,20 @@ WORKDIR /tools
 COPY composer.json composer.lock ./
 RUN composer install --prefer-dist --no-dev --no-plugins --no-scripts --no-interaction --no-progress
 
+# Reuse MageLens's PHP line filtering and discovery of unvisited files.
+ADD --checksum=sha256:d54c97a3bf7452c062f48630b0a02aa58b4c355af0ee2e4ad8720e6d7ffb2df8 https://codeload.github.com/MageLens/MageLens/tar.gz/refs/tags/v1.11.1 /tmp/magelens.tar.gz
+RUN tar -xzf /tmp/magelens.tar.gz --strip-components=4 MageLens-1.11.1/compose/docker/php/report-data.php
+
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS javascript
+WORKDIR /tools
+COPY javascript/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM ${PHP_IMAGE} AS pcov
+WORKDIR /tmp/pcov
+ADD --checksum=sha256:694c720fe44798251874e5657882b49081d2c81e502edcd8d71bb066a7536e91 https://codeload.github.com/MageLens/PCOV/tar.gz/refs/tags/v2.1.4 /tmp/pcov.tgz
+RUN tar -xzf /tmp/pcov.tgz --strip-components=1 && phpize && ./configure --enable-pcov && make -j2
+
 # Use the same native PHP hooks as MageLens. Build against the runtime ABI.
 FROM ${PHP_IMAGE} AS hooks
 WORKDIR /tmp/hooks
@@ -22,9 +36,15 @@ COPY --from=hooks /tmp/hooks/modules/opentelemetry.so /tmp/hooks/LICENSE ./hooks
 RUN echo 'extension=/opt/markolens/hooks/opentelemetry.so' > "$PHP_INI_DIR/conf.d/markolens-hooks.ini" \
     && php -r 'if (!function_exists("OpenTelemetry\\Instrumentation\\hook")) exit(1);'
 COPY --chmod=0644 LICENSE ./
-# Load only the shared parser. Marko supplies its own Twig engine and extensions.
-COPY --from=tools /tools/vendor/magelens/twig-code-coverage/src/ ./twig-code-coverage/
+COPY --from=pcov /tmp/pcov/modules/pcov.so /tmp/pcov/LICENSE ./pcov/
+RUN printf '%s\n' 'extension=/opt/markolens/pcov/pcov.so' 'pcov.enabled=1' 'pcov.directory=/app' 'pcov.large_codebase=0' > "$PHP_INI_DIR/conf.d/markolens-pcov.ini" \
+    && php -r 'if (phpversion("pcov") !== "2.1.4") exit(1);'
+# Only the separate export process loads the tools autoloader.
+COPY --from=tools /tools/ ./
+COPY --from=javascript /usr/local/bin/node /usr/local/bin/
+COPY --from=javascript /tools/node_modules/ ./node_modules/
+COPY --chmod=0644 javascript/*.cjs ./
 COPY --chmod=0644 src/*.php ./
 WORKDIR /app
 USER 1000:1000
-CMD ["sh", "-ec", "php /opt/markolens/inventory.php && exec php -S 0.0.0.0:8080 -t public /opt/markolens/router.php"]
+CMD ["sh", "-ec", "php /opt/markolens/inventory.php && node /opt/markolens/prepare.cjs && exec php -S 0.0.0.0:8080 -t public /opt/markolens/router.php"]

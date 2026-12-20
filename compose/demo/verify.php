@@ -11,6 +11,7 @@ $expected = [
     'redirects a guest from the dashboard to sign-in',
     'shows only permitted navigation to an editor',
     'shows an escaped sign-in notice only once',
+    'filters article drafts on the dashboard',
 ];
 $report = simplexml_load_file('database/results.xml', options: LIBXML_NONET);
 if (!$report || $report->xpath('//failure|//error|//skipped')) {
@@ -25,4 +26,4 @@ sort($expected);
 if ($names !== $expected) {
     throw new RuntimeException('Unexpected admin journeys: ' . json_encode($names));
 }
-echo "All three Admin Panel journeys passed.\n";
+echo "All four Admin Panel journeys passed.\n";

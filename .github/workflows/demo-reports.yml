@@ -60,7 +60,7 @@ jobs:
         with:
           pattern: '*-attempt-${{ github.run_attempt }}'
           path: reports
-      - name: Verify all five templates and compare Cypress with Playwright
+      - name: Verify PHP, JavaScript and templates across both runners
         run: |
           for report in reports/*-attempt-"$GITHUB_RUN_ATTEMPT"; do
             mv "$report" "${report%-attempt-*}"

@@ -4,6 +4,8 @@
 
 services:
   web:
+    environment:
+      MARKOLENS_VENDOR_ROOTS: marko/admin-panel
     volumes:
       - ${MARKO_APP}/database:/app/database
   runner:

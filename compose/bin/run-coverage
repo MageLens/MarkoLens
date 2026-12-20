@@ -30,6 +30,7 @@ trap cleanup EXIT
 mkdir -p "$MARKO_APP"/{app,public,storage,database} .runtime/composer-cache
 cp -R demo/config "$MARKO_APP/"
 cp -R "$MARKO_SUITE/fixtures/example" "$MARKO_APP/app/"
+cp "$MARKO_SUITE/fixtures/public/drafts.js" "$MARKO_APP/public/"
 cp "demo/$driver"/composer.{json,lock} "$MARKO_APP/"
 docker run --rm --user "$MARKOLENS_UID:$MARKOLENS_GID" -e COMPOSER_HOME=/tmp -e COMPOSER_CACHE_DIR=/cache \
     -v "$MARKO_APP:/app" -v "$PWD/.runtime/composer-cache:/cache" \
@@ -49,4 +50,5 @@ echo "Running $suite on Marko Admin Panel ($driver)"
 "${compose[@]}" exec -T web php < demo/verify.php
 ./bin/report coverage
 cp "$MARKO_APP/vendor/marko/admin-panel-$driver/LICENSE" coverage/combined/marko-templates.LICENSE
+cp "$MARKO_APP/vendor/marko/admin-panel/LICENSE" coverage/combined/marko-admin-panel.LICENSE
 printf 'Open file://%s/coverage/index.html\n' "$PWD"

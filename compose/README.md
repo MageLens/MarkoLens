@@ -4,7 +4,7 @@ SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
 
-# Measure Marko template coverage
+# Measure Marko PHP, JavaScript and template coverage
 
 Use a disposable local test application with dependencies already installed. The project needs its standard `public/`, `storage/` and `vendor/` directories. Use test credentials and services. Application code runs normally and can still write to external databases.
 
@@ -19,9 +19,9 @@ Use Bash, Git, tar and Docker Compose v2. From this directory, choose a command.
 
 The installer fetches [MarkoSampleTests](https://github.com/MageLens/MarkoSampleTests) at the [pinned commit](demo/samples.commit) and extracts only the selected native project under `.runtime/<commit>/Test/`. It installs Marko Admin Panel 0.18.0 with the matching view package from the Composer lockfile. Both runners use Chrome for Testing. No host PHP, Composer, Node or browser installation is needed.
 
-The demo ignores any existing `MARKO_APP`. Each run uses a separate Compose project and a temporary SQLite database. The suite supplies a menu and a login notice. Before a signed-in journey it prepares a test editor through PHP CLI, outside measured requests. All five measured templates come from the installed panel. The temporary application, credentials, database and containers are removed on exit.
+The demo ignores any existing `MARKO_APP`. Each run uses a separate Compose project and a temporary SQLite database. The suite supplies a menu, a login notice and a dashboard widget with a draft filter. The demo adds `marko/admin-panel` to the PHP scope. Before a signed-in journey it prepares a test editor through PHP CLI, outside measured requests. All five measured templates come from the installed panel. The temporary application, credentials, database and containers are removed on exit.
 
-Open the printed `coverage/index.html` path or inspect `coverage/coverage-summary.json`. Search for `partials/flash` to see the notice render on login and disappear on reload. In `dashboard/index` the loop for optional widgets stays uncovered. The report shows executable template lines. A condition can be covered even if the body never ran.
+Open the printed `coverage/index.html` path or inspect `coverage/coverage-summary.json`. Search for `partials/flash` to see the notice render on login and disappear on reload. Follow the login in `LoginController.php` and the widget loop in `dashboard/index`. Open `public/drafts.js` to see the filter run twice. The empty result message remains uncovered.
 
 Run `./bin/run-coverage` to reuse the last successful demo selection and its local suite without fetching the sample repository again. Reinstall with `--demo` to switch combinations or pick up a new pin. Installation stops if an existing copy differs from the selected commit. Move that copy aside to reinstall or rerun it with `./bin/run-coverage`. Successful exports replace the previous report, so save a copy of `coverage/` before switching if you want to compare runs.
 
@@ -53,9 +53,9 @@ With `MARKO_APP` set, `./install.sh` also builds both images and starts the serv
 
 Point your browser tests at the printed loopback URL. For a fixed port, set `MARKOLENS_PORT` before starting. The default image uses the pinned official PHP 8.6 CLI image. To supply additional extensions, set `PHP_IMAGE` to a compatible PHP 8.6 CLI base before building.
 
-Rebuild existing web images with `docker compose build web` to install the OpenTelemetry PHP hooks used by MageLens. The build verifies the source archive for version 1.5.0 by SHA-256 and compiles the extension in a separate stage. Custom bases need `phpize`, the PHP build tools and the official image's `$PHP_INI_DIR/conf.d` layout. MarkoLens uses the hooks locally and installs no telemetry exporter.
+Rebuild existing images with `docker compose build web report` to install PCOV, Istanbul, the new report pages and the OpenTelemetry PHP hooks used by MageLens. The build verifies the source archive for version 1.5.0 by SHA-256 and compiles the extension in a separate stage. Custom bases need `phpize`, the PHP build tools and the official image's `$PHP_INI_DIR/conf.d` layout. MarkoLens uses the hooks locally and installs no telemetry exporter.
 
-MarkoLens detects the installed Marko view module independently of `view.extension`, so a suffix such as `.html.twig` needs no extra setup. Docker installs the locked [TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) dependency in a separate build stage. Only its parser source enters the runtime image.
+MarkoLens detects the installed Marko view module independently of `view.extension`, so a suffix such as `.html.twig` needs no extra setup. Docker installs the locked [TwigCodeCoverage](https://github.com/MageLens/TwigCodeCoverage) dependency in a separate build stage. The web application loads only its parser. The tools autoloader runs separately during export.
 
 MarkoLens leaves engine lifetimes under Marko's control. It instruments Twig and Latte engines that use Marko's module loaders, including services registered under custom names and engines held by factory-created views. Separate engines keep their own state and contribute hits to the same report.
 
@@ -94,11 +94,27 @@ docker compose down
 
 The export command runs [MageLens](https://github.com/MageLens/MageLens/tree/v1.11.1/compose/bin/combined-report) and [Core](https://github.com/MageLens/Core/tree/v0.3.0/shared-coverage) in a temporary Node container with no network access. The PHP server sends the verified sources and hit counts to the renderer. The renderer only mounts a temporary output directory. You need no local Node installation to export a report.
 
-Open `coverage/index.html` or read `coverage/coverage-summary.json`. Keep the `combined/` directory alongside `index.html`. It holds the stylesheet, offline directory browser and source pages. To select a different output directory, run `./bin/report path/to/output`. The HTML includes template source. Keep it private if your source is private.
+Open `coverage/index.html` or read `coverage/coverage-summary.json`. Keep the `combined/` directory alongside `index.html`. It holds the stylesheet, offline directory browser and source pages. To select a different output directory, run `./bin/report path/to/output`. The HTML includes the original PHP, JavaScript and template sources. Keep it private if your source is private.
 
 Each successful export replaces `index.html`, `coverage-summary.json` and the entire `combined/` directory. Keep your own files outside `combined/`. If validation or rendering fails, the previous report stays in place.
 
+## PHP and JavaScript coverage
+
+PHP coverage includes `.php` files in `app/` and `modules/`. To add Composer packages, export a comma-separated list of package names before starting the server. For example, use `export MARKOLENS_VENDOR_ROOTS=marko/admin-panel,marko/admin-auth`. A missing package stops startup. The demo sets its own scope.
+
+PCOV records each Marko HTTP request from boot through request handling. A PHP line counts once if any request reaches it. The startup inventory, command-line fixtures, static assets and JavaScript uploads do not add PHP hits. php-code-coverage discovers executable lines in unvisited files. Compiled views and other storage files stay outside the PHP scope.
+
+Istanbul instruments standalone `.js` and `.mjs` files in `public/` in temporary storage. The server serves those copies at their original URLs. Unloaded files stay in the report with zero hits. Both scans skip hidden entries, symlinks, nested vendor directories, Node dependencies and common test directories. Browser spec files are excluded. Inline scripts, TypeScript, remote scripts and original sources behind compiled bundles are outside this scope.
+
+The browser sends counters to `/__markolens/javascript` on the same origin. Each file sends its first snapshot after evaluation and batches later changes in microtasks. The receiver checks the run token, path, counter shape and values. It takes the highest count per counter in each document, then sums independent documents. Use a fresh browser context when recreating the server. Allow same-origin requests and wait for application activity to finish before exporting. A blocked upload, integrity check, interrupted script or early browser shutdown can leave hits missing. The browser console reports failed uploads. Keep the coverage server local.
+
 ## Reading the report
+
+Choose a language for its file tree, or search all sources together. The JavaScript headline counts statements. The directory totals count distinct executable lines. A single line can contain several statements. Open the source page for function counts and branch alternatives.
+
+For compatibility, the top-level `files` and `totals` in `coverage-summary.json` still describe templates. `php.files` and `php.totals` count PHP lines. `javascript.totals` counts statements. Each entry under `javascript.files` contains source line hits, metric totals and counters with their original locations.
+
+### Template counts
 
 - Search paths or sort by coverage, then select a file to see its original source. Both drivers use Core's HTML template badge. Paths retain the configured suffix.
 - Positive counts indicate executed lines. Zero means the line was measured but never ran. Blank counts indicate unmeasured lines, including static markup.
@@ -112,7 +128,7 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 - Both drivers record canonical project-relative paths. Different engines can use the same logical name for different files. Aliases count together only when they resolve to the same physical path. For example, a second resolver can select `unused.email.latte` for `catalog::unused` while the default resolver selects `unused.latte`.
 - The startup inventory uses the application's default resolver and qualified module names. A `.twig` inventory also discovers `.email.twig` files. Export rejects hits on project files or lines absent from the inventory. It also checks each inventoried path and source hash before publishing a report. Only local project files are eligible.
 - The report includes active templates that no request rendered. It rejects a run with no requests or a changed inventoried source. Recreate the container for a fresh run.
-- Coverage is server-side. It does not measure browser JavaScript, ordinary PHP, individual condition outcomes or every engine-specific tag.
+- Template counts omit individual condition outcomes and some engine-specific tags.
 
 ## Runtime boundaries
 

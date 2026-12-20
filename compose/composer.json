@@ -8,6 +8,7 @@
         }
     ],
     "require": {
-        "magelens/twig-code-coverage": "dev-main"
+        "magelens/twig-code-coverage": "dev-main",
+        "phpunit/php-code-coverage": "14.6.1"
     }
 }
