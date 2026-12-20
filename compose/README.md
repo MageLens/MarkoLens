@@ -6,7 +6,21 @@ License: see LICENSE in the repository root.
 
 # Measure Marko template coverage
 
-Use a disposable local test application with dependencies already installed. This version targets Marko 0.18 on PHP 8.6 with either `marko/view-twig` or `marko/view-latte`. The project needs its standard `public/`, `storage/` and `vendor/` directories. Use test credentials and services. Application code runs normally and can still write to external databases.
+Use a disposable local test application with dependencies already installed. The project needs its standard `public/`, `storage/` and `vendor/` directories. Use test credentials and services. Application code runs normally and can still write to external databases.
+
+## Tested configuration
+
+The initial release covers **Marko 0.18.0 on PHP 8.6.0** with one standard Marko view driver, either `marko/view-twig` with Twig 3.31.1 or `marko/view-latte` with Latte 3.1.11. The tests exercise default and custom suffixes, shared, transient and factory-created services, retained templates, loader switches and multiple resolvers with isolated cache identities. See [Reading the report](#reading-the-report) for measured constructs and [Runtime boundaries](#runtime-boundaries) for the limits of the integration.
+
+## Known limitations
+
+These specialized Latte configurations are tracked separately.
+
+- **Overridden `Engine::compile()`** [#2](https://github.com/MageLens/MarkoLens/issues/2). Calling `parent::compile()` can cause inventory to observe both calls and reject the source path. For a pass-through override, use the standard Latte engine.
+- **Non-cloneable engines** [#3](https://github.com/MageLens/MarkoLens/issues/3). A private or protected `__clone()` prevents inventory from copying the configured engine and stops startup. The standard cloneable Latte engine works.
+- **Preprocessing in `ModuleLoader::getContent()`** [#4](https://github.com/MageLens/MarkoLens/issues/4). Inventory uses the standard module loader. If preprocessing shifts executable lines, requests can return HTTP 200 while export fails with `Unexpected template hit`. For a static change such as adding a leading line, save the transformed template on disk and use the standard loader. No workaround was verified for request-dependent transformations.
+
+## Start the coverage server
 
 From the directory containing `compose.yaml`, set the absolute application path, build both images and start the server.
 

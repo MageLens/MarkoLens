@@ -12,6 +12,24 @@ MarkoLens shows which Twig or Latte template lines a browser test executed in a 
 
 Follow the [Compose quick start](compose/README.md). You can copy `compose/` on its own. It contains the PHP server and a separate report image. Only the server mounts the application, read-only.
 
+## Initial support
+
+The 62 integration scenarios use **Marko 0.18.0 on PHP 8.6.0** with one view driver at a time and Marko's standard module loaders for Twig 3.31.1 or Latte 3.1.11.
+
+- Default and custom suffixes, shared and transient services, and factory-created views and engines are covered. Templates compiled during boot can record hits when rendered during a request. Boot-only renders stay uncovered.
+- The tests cover loader switching, filesystem previews and attribution to the physical file selected by each resolver. Latte keeps application cache directories and supports disabled disk caching. Give distinct templates distinct cache IDs within one request.
+- Coverage includes output expressions, dynamic attributes, `if` and `elseif` evaluations, loops and template includes. See [how hits are counted](compose/README.md#reading-the-report) and the [runtime boundaries](compose/README.md#runtime-boundaries) for the tested Twig and Latte behavior.
+
+## Known limitations
+
+These Latte customizations are outside the initial support boundary.
+
+| Configuration | Effect and verified alternative |
+| --- | --- |
+| Engine overrides `compile()` [#2](https://github.com/MageLens/MarkoLens/issues/2) | Even an override that only calls the parent can fail source validation during inventory. Use the standard engine for a pass-through override. |
+| Engine has a private or protected `__clone()` [#3](https://github.com/MageLens/MarkoLens/issues/3) | Inventory cannot copy the engine, so the coverage server fails to start. The standard cloneable Latte engine works. |
+| Loader preprocesses files in `getContent()` [#4](https://github.com/MageLens/MarkoLens/issues/4) | Rendering can succeed while export rejects unexpected line hits. For a fixed transformation, put the final source in the template file and use the standard loader. |
+
 ## Run the end-to-end test
 
 Use Docker Compose v2 or newer, Bash, curl, Node.js 22 or 24, PHP 8.6, Composer 2 and unzip.
