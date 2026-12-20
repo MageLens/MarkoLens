@@ -12,7 +12,7 @@ namespace App\Catalog;
 use LogicException;
 use Marko\Routing\Http\Response;
 use Twig\Environment;
-use Twig\Error\RuntimeError;
+use Twig\Error\{LoaderError, RuntimeError};
 use Twig\Loader\{ArrayLoader, ChainLoader, FilesystemLoader, LoaderInterface};
 use Twig\TemplateWrapper;
 use Twig\TwigFunction;
@@ -53,6 +53,17 @@ final class TwigDispatch
         $loader = $twig->getLoader();
         $page = $twig->load($outer);
         $data = ['title' => 'Market', 'available' => true, 'shop' => 'Preview'];
+        $data['candidates'] = isset($_GET['string']) ? $inner : (isset($_GET['single']) ? [$inner] : ['missing.twig', $inner]);
+        if (isset($_GET['missing'])) {
+            try {
+                $page->render(['candidates' => ['missing.twig', 'absent.twig']] + $data);
+                throw new LogicException('Expected a failed fallback import');
+            } catch (LoaderError $error) {
+                if (!str_contains($error->getRawMessage(), 'absent.twig')) {
+                    throw $error;
+                }
+            }
+        }
         if (isset($_GET['error'])) {
             // Throw inside the nested print, then render the same object again.
             $broken = new class implements \Stringable {
@@ -90,6 +101,10 @@ final class TwigDispatch
 
     public static function restoreChain(Environment $twig, LoaderInterface $original, string $variant): void
     {
+        if ($variant === 'plain') {
+            $twig->setLoader($original);
+            return;
+        }
         $preview = $twig->getLoader();
         $ready = false;
         $lazy = (static function () use ($original, &$ready) {

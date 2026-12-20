@@ -221,6 +221,7 @@ final class CatalogController
             'days' => ['Saturday', 'Sunday'],
             'partial' => trim($partial),
             'identity' => $identity,
+            'use_from' => isset($_GET['from']),
             'footer' => $this->container->has('catalog.footer') ? $this->container->get('catalog.footer') : $saved,
         ]);
     }

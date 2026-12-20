@@ -38,7 +38,9 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     block-marko.twig block-filesystem.twig macro-marko.twig macro-filesystem.twig macro-owner.twig \
     wrapper-filesystem.twig wrapper-marko.twig coalesce.twig \
     import-call.twig import-only.twig import-twice.twig import-last.twig \
-    chain-array.twig chain-iterator.twig chain-generator.twig; do
+    chain-array.twig chain-iterator.twig chain-generator.twig \
+    saved-marko.twig saved-filesystem.twig macro-list-marko.twig macro-list-filesystem.twig \
+    macro-from-marko.twig macro-from-filesystem.twig include-argument.twig include-expressions.twig; do
     extension=$scenario
     engine=${extension##*.}
     queries=('' '?email=1')
@@ -46,7 +48,46 @@ for scenario in twig latte html.twig html.latte transient.twig factory.twig fact
     cp -R tests/fixture "$work/fixture"
     mkdir "$work/fixture/config"
     views="$work/fixture/app/catalog/resources/views"
-    if [[ $scenario == coalesce.twig || $scenario == import-* ]]; then
+    if [[ $scenario == include-* ]]; then
+        extension=twig
+        queries=('' '?cached=1')
+        echo "<?php return ['macros' => true];" > "$work/fixture/config/catalog.php"
+        echo '{{ shop }}' > "$views/details.twig"
+        cat > "$views/index.twig" <<'TWIG'
+{% macro card(s) %}
+<small>{{ s }}</small>
+{% endmacro %}
+{{ _self.card(
+    include('catalog::details')
+) ?? 'unknown' }}
+TWIG
+        if [[ $scenario == include-expressions.twig ]]; then
+            cat >> "$views/index.twig" <<'TWIG'
+{{ _self.card(_self.card(
+    include('catalog::details')
+)) ?? 'unknown' }}
+{{ [
+    include('catalog::details')
+][0] ?? 'unknown' }}
+{{
+    include('catalog::details') ?? 'unknown' }}
+{{ _self.card(
+    include('catalog::details')
+) }}
+{{ _self.card(
+    include('catalog::details')
+) ?: 'unknown' }}
+{{ _self.card(
+    include('catalog::details')
+) | default('unknown') }}
+{{ _self.card(
+    (include)('catalog::details')
+) ?? 'unknown' }}
+{{ shop ? 'skipped' :
+    include('catalog::details') }}
+TWIG
+        fi
+    elif [[ $scenario == coalesce.twig || $scenario == import-* ]]; then
         extension=twig
         echo "<?php return ['macros' => true];" > "$work/fixture/config/catalog.php"
         if [[ $scenario == coalesce.twig ]]; then
@@ -92,6 +133,28 @@ TWIG
                 if [[ $scenario != import-last.twig ]]; then echo "{% include 'catalog::details' %}"; fi
             } > "$views/index.twig"
         fi
+    elif [[ $scenario == saved-* ]]; then
+        extension=twig
+        echo "<?php return ['restore_loader' => true, 'retain_footer' => true, 'chain' => 'plain', 'saved_import' => '$scenario'];" > "$work/fixture/config/catalog.php"
+        queries=('' '?cached=1' '?from=1' '?from=1&cached=1'
+            '?chain=explicit' '?chain=explicit&cached=1' '?chain=explicit&from=1' '?chain=explicit&from=1&cached=1')
+        cat > "$views/footer.twig" <<'TWIG'
+{% macro badge(s) %}
+<small>{{ s }}</small>
+{% endmacro %}
+<footer>{{ shop }}</footer>
+TWIG
+        cat > "$views/index.twig" <<'TWIG'
+{% if use_from %}
+{% from footer import badge %}
+{{ badge(shop) }}
+{% include footer %}
+{% else %}
+{% import footer as ui %}
+{{ ui.badge(shop) }}
+<footer>Market</footer>
+{% endif %}
+TWIG
     elif [[ $scenario == chain-* ]]; then
         extension=twig
         echo "<?php return ['restore_loader' => true, 'retain_footer' => true, 'chain' => '$scenario'];" > "$work/fixture/config/catalog.php"
@@ -115,14 +178,24 @@ TWIG
 <h1>{{ title }}</h1>
 TWIG
         else
-            import=index.twig
-            if [[ $scenario == macro-filesystem.twig ]]; then import=catalog::index; fi
+            import="'index.twig'"
+            if [[ $scenario == macro-filesystem.twig ]]; then import="'catalog::index'"; fi
+            if [[ $scenario == macro-list-* || $scenario == macro-from-* ]]; then
+                import=candidates
+                queries+=('?single=1' '?single=1&cached=1' '?string=1' '?missing=1')
+            fi
+            binding="import $import as preview"
+            call=preview.card
+            if [[ $scenario == macro-from-* ]]; then
+                binding="from $import import card"
+                call=card
+            fi
             cat > "$views/index.twig" <<TWIG
 {% macro card(shop) %}
 <small>{{ shop }}</small>
 {% endmacro %}
-{% import '$import' as preview %}
-{{ preview.card(shop) }}
+{% $binding %}
+{{ $call(shop) }}
 <h1>{{ title }}</h1>
 TWIG
             if [[ $scenario == macro-owner.twig ]]; then

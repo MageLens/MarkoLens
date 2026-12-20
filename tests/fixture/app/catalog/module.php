@@ -107,6 +107,13 @@ return [
                 $engine->removeCache('catalog::footer');
             }
             if ($config->has('catalog.retain_footer') && $config->getBool('catalog.retain_footer')) {
+                if ($config->has('catalog.saved_import') && $config->getString('catalog.saved_import') === 'saved-filesystem.twig') {
+                    $original = $engine->getLoader();
+                    $file = $original->getCacheKey('catalog::footer');
+                    $engine->setLoader(new FilesystemLoader(dirname($file), dirname(__DIR__, 2) . '/public'));
+                    $engine->load(basename($file));
+                    $engine->setLoader($original);
+                }
                 $container->instance('catalog.footer', $engine->load('catalog::footer'));
             }
             // Leave both loader orders cold until the HTTP server boots.

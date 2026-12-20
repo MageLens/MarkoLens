@@ -21,6 +21,8 @@ const dispatch = block || scenario.startsWith('macro-');
 const reverse = scenario.endsWith('-filesystem.twig');
 const owner = scenario === 'macro-owner.twig';
 const coalesce = scenario === 'coalesce.twig';
+const saved = scenario.startsWith('saved-');
+const includes = scenario.startsWith('include-');
 const imports = {
     'import-call.twig': { lines: [2, 3], calls: 1 },
     'import-only.twig': { lines: [2], calls: 0 },
@@ -32,6 +34,8 @@ const view = name => `app/catalog/resources/views/${name}.${extension}`;
 const original = `modules/original/catalog/resources/views/footer.${extension}`;
 
 function expectedTotals() {
+    if (saved) return { covered: 7, total: 25 };
+    if (includes) return scenario === 'include-argument.twig' ? { covered: 4, total: 24 } : { covered: 19, total: 40 };
     if (coalesce) return { covered: 15, total: 36 };
     if (imports) return { covered: imports.lines.length + 1 + Number(imports.calls > 0), total: 22 + imports.lines.length };
     if (owner) return { covered: 6, total: 29 };
@@ -40,6 +44,27 @@ function expectedTotals() {
     if (embeds) return { covered: nested ? 8 : 4, total: nested ? 29 : 25 };
     if (!twig) return { covered: 14, total: 20 };
     return { covered: 27 + Number(email || repository || identity), total: 36 + Number(email || identity) };
+}
+
+function checkIncludes(pageText, hits) {
+    const text = pageText.trim().replace(/\s+/g, ' ');
+    const card = '<small>Market </small>';
+    if (scenario === 'include-argument.twig') {
+        assert.equal(text, card);
+        checkIndex({ 2: 2 * hits, 4: hits, 5: 2 * hits }, { 1: 2 * hits }, expected);
+        return;
+    }
+    assert.equal(text, [card, `<small>${card} </small>`, 'Market', 'Market', card, card, card, card, 'skipped'].join(' '));
+    // The array access and direct function call also evaluate the defined test.
+    const calls = { 5: 2, 8: 2, 11: 3, 14: 3, 16: 1, 19: 2, 22: 1, 25: 2, 28: 0 };
+    const index = { 2: 12 * hits };
+    let renders = 0;
+    for (const [line, count] of Object.entries(calls)) {
+        index[line - 1] = hits;
+        index[line] = count * hits;
+        renders += count * hits;
+    }
+    checkIndex(index, { 1: renders }, expected);
 }
 
 function checkMacros(pageText, hits) {
@@ -82,15 +107,15 @@ function checkEmbeds(pageText, hits) {
     checkIndex(index, { 1: 0 }, { ...expected, covered: expected.covered - (2 - hits) });
 }
 
-function checkIndex(index, details, expectedTotals) {
+function checkIndex(index, details, expectedTotals, footer = { 1: 0, 2: 0, 3: 0 }, partial = 0) {
     execFileSync(report, [output], { stdio: 'inherit' });
     const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
     assert.deepEqual(Object.fromEntries(Object.entries(files).map(([path, file]) => [path, file.lines])), {
         [view('index')]: index,
         [view('details')]: details,
-        [view('footer')]: { 1: 0, 2: 0, 3: 0 },
+        [view('footer')]: footer,
         [view('hours')]: { 1: 0, 3: 0, 4: 0, 7: 0, 9: 0, 11: 0, 14: 0 },
-        [view('partial')]: { 1: 0 },
+        [view('partial')]: { 1: partial },
         [view('unused')]: { 6: 0 },
         [original]: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 7: 0, 8: 0, 9: 0 },
     });
@@ -104,6 +129,7 @@ try {
     let footerRenders = 0;
     let alternateRenders = 0;
     let failures = 0;
+    let fromCalls = 0;
     for (const [offset, query] of queries.entries()) {
         const hits = offset + 1;
         const params = new URLSearchParams(query);
@@ -114,6 +140,17 @@ try {
         assert.equal(response.status(), 200);
         const plainHtml = readFileSync(resolve(baseline, `${offset}.html`), 'utf8');
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
+        if (saved) {
+            assert.equal(plainHtml.trim().replace(/\s+/g, ' '), '<small>Market</small> <footer>Market</footer>');
+            if (params.has('from')) fromCalls++;
+            checkIndex({ 1: hits, 3: fromCalls, 4: fromCalls, 7: hits - fromCalls }, { 2: 0, 4: 0 },
+                { ...expected, covered: fromCalls ? 7 : 4 }, { 2: hits, 4: fromCalls }, hits);
+            continue;
+        }
+        if (includes) {
+            checkIncludes(plainHtml, hits);
+            continue;
+        }
         if (coalesce || imports) {
             checkMacros(plainHtml, hits);
             continue;
@@ -213,7 +250,7 @@ try {
     await page.getByRole('link', { name: 'Coverage report' }).click();
     await page.getByLabel('Search paths').fill(extension);
     await page.getByLabel('Sort by').selectOption('ascending');
-    const firstUncovered = coalesce || imports ? 'footer' : embeds || dispatch ? 'details' : 'unused';
+    const firstUncovered = coalesce || imports || includes ? 'footer' : embeds || dispatch || saved ? 'details' : 'unused';
     assert.equal(await page.locator('#entries a').first().textContent(), view(firstUncovered));
 
     let missedNotices = 0;
@@ -230,7 +267,7 @@ try {
         missedNotices += await page.locator('tr.line.uncovered').filter({ hasText: 'notice' }).count();
         assert.equal(await page.locator('td.code input').count(), 0, 'Source HTML must be escaped');
     }
-    assert.equal(missedNotices, repository || dispatch || coalesce || imports ? 2 : 3);
+    assert.equal(missedNotices, repository || dispatch || coalesce || imports || includes || saved ? 2 : 3);
     console.log(`.${scenario} passed with fresh and cached templates`);
 } finally {
     await browser.close();
