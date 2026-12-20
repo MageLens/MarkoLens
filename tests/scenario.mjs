@@ -42,7 +42,7 @@ function checkDispatch(pageText, hits, failures) {
     const outer = reverse ? 0 : calls;
     const title = reverse ? 0 : hits;
     const index = block ? { 1: outer, 3: inner, 6: outer, 7: title } : { 2: inner, 5: outer, 6: title };
-    if (owner) Object.assign(index, { 7: hits, 8: 3 * hits, 9: hits, 10: hits });
+    if (owner) Object.assign(index, { 7: hits, 8: 4 * hits, 9: hits, 10: 2 * hits });
     checkIndex(index, { 2: 0, 4: 0 }, expected);
 }
 

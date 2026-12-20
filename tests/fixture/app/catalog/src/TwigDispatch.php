@@ -71,6 +71,9 @@ final class TwigDispatch
             }
         }
         $html = $page->render($data);
+        if ($page->hasBlock('repeat') && trim($page->renderBlock('repeat', $data)) !== '<small>Preview</small>') {
+            throw new LogicException('A standalone block lost the page import');
+        }
         if ($twig->getLoader() !== $loader || $page->getTemplateName() !== $outer) {
             throw new LogicException('The outer loader or template identity changed');
         }

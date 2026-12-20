@@ -74,7 +74,7 @@ TWIG
 {% block owner %}{% import _self as preview %}{{ preview.label(title) }}{% endblock %}
 {% macro label(title) %}{{ title }}{% endmacro %}
 {{ _self.label(title) }}
-{{ preview.card(_self.label(shop)) }}
+{% block repeat %}{{ preview.card(_self.label(shop)) }}{% endblock %}
 TWIG
             fi
         fi
