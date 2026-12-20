@@ -188,7 +188,7 @@ TWIG
 {% if not available %}
 {% block external %}{{ outer }}{% endblock %}
 {% block panel %}{{ block('detail') }}{% endblock %}
-{% block detail %}<small>{{ shop }}</small>{% endblock %}
+{% block detail %}{% block label %}<small>{{ shop }}</small>{% endblock %}{% endblock %}
 {% endif %}
 {% import inner as preview %}
 {{ preview.card(shop, outer) }}
