@@ -4,6 +4,7 @@
 
 const { readFileSync, writeFileSync } = require('node:fs');
 const core = require('@magelens/core/shared-coverage/v1');
+const { mergeCounters } = require('@magelens/core/istanbul-coverage/v1');
 
 const output = process.argv[2] ?? '/output';
 const { files, php, javascript, sources } = JSON.parse(readFileSync(0, 'utf8'));
@@ -68,11 +69,28 @@ function writeListing (name, title, intro, entries) {
     });
 }
 
+// Reconstruct each document in the upload order used by javascript/observe.cjs.
+function javascriptView (path, { baseline, pages }) {
+    function* snapshots () {
+        for (const page of pages) {
+            const data = structuredClone(baseline);
+            let index = 0;
+            for (const group of [data.s, data.f, ...Object.values(data.b)]) {
+                for (const id of Object.keys(group)) group[id] = page[index++];
+            }
+            if (index !== page.length) throw new Error('Unexpected Istanbul counter map for ' + path);
+            yield { [path]: data };
+        }
+    }
+    const map = mergeCounters({ baseline: { [path]: baseline }, inputs: snapshots() });
+    return core.adapters.javascript(map.fileCoverageFor(path).data);
+}
+
 function language (key, label, scope, intro) {
     const entries = [];
     const totals = { covered: 0, total: 0 };
     for (const [path, file] of Object.entries(scope)) {
-        const view = key === 'js' ? core.adapters.javascript(file.data) : lineMap(file);
+        const view = key === 'js' ? javascriptView(path, file) : lineMap(file);
         if (view.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
         const entry = {
             path, extension: key === 'template' ? 'html' : key, href: 'source-' + (listing.length + 1) + '.html',

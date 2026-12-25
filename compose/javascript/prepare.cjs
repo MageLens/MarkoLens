@@ -56,6 +56,7 @@ for (const root of roots) scan(root, file => {
     if (file.endsWith('.php')) php[file] = digest(fs.readFileSync(file));
 });
 scan('public', instrument);
-fs.writeFileSync(dir + '/application.json', JSON.stringify({ token, php, assets }));
-fs.writeFileSync(dir + '/istanbul.json', JSON.stringify(scripts));
+const baseline = JSON.stringify(scripts);
+fs.writeFileSync(dir + '/application.json', JSON.stringify({ token, php, assets, baselineHash: digest(baseline) }));
+fs.writeFileSync(dir + '/istanbul.json', baseline);
 fs.writeFileSync(dir + '/snapshots.jsonl', '');

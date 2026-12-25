@@ -466,6 +466,21 @@ TWIG
             diff -ru "$work/saved" "$work/report"
             cp "$work/fixture/$path" "$MARKO_APP/$path"
         done
+        # Reject a stale map even when the number of counters is unchanged.
+        "${compose[@]}" exec -T web node -e '
+            const fs = require("node:fs");
+            const file = "storage/markolens/istanbul.json";
+            fs.copyFileSync(file, file + ".saved");
+            const scripts = JSON.parse(fs.readFileSync(file));
+            scripts["public/fee.js"].statementMap[0].start.line++;
+            fs.writeFileSync(file, JSON.stringify(scripts));'
+        if "$report" "$work/report" >"$work/log" 2>&1; then
+            echo 'Accepted a changed JavaScript baseline' >&2
+            exit 1
+        fi
+        grep -F 'JavaScript baseline changed during coverage' "$work/log"
+        diff -ru "$work/saved" "$work/report"
+        "${compose[@]}" exec -T web mv storage/markolens/istanbul.json.saved storage/markolens/istanbul.json
     fi
     echo 'Changed' >> "$MARKO_APP/app/catalog/resources/views/index.$extension"
     if "$report" "$work/report" >"$work/log" 2>&1; then

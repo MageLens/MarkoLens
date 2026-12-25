@@ -302,6 +302,9 @@ try {
         assert.deepEqual(php.files['app/catalog/Archive.php'].lines, { 1: 0 });
         assert.deepEqual(Object.keys(javascript.files).sort(), ['public/fee.js', 'public/offline.mjs']);
         assert.deepEqual(javascript.totals, { covered: 2, total: 3 });
+        assert.deepEqual(javascript.files['public/fee.js'].metrics, {
+            Statements: { covered: 2, total: 2 }, Functions: { covered: 1, total: 1 }, Branches: { covered: 0, total: 0 }
+        });
         assert.deepEqual(javascript.files['public/offline.mjs'].lines, { 1: 0 });
         assert.deepEqual(javascript.files['public/fee.js'].lines, { 1: 2 * queries.length });
     } else {

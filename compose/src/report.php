@@ -54,7 +54,7 @@ if (!$requests) {
     throw new RuntimeException('No HTTP requests recorded. Visit the application first.');
 }
 
-$javascript = JavaScript::report($inventory['assets']);
+$javascript = JavaScript::report($inventory);
 $sources = [];
 $digests = array_map(static fn(array $file) => $file['sha256'], $files + $javascript);
 foreach ($digests + $inventory['php'] as $path => $digest) {
