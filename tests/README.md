@@ -14,11 +14,11 @@ Use Docker Compose v2 or newer, Bash, curl, Node.js 22 or 24, PHP 8.6, Composer 
 
 ```sh
 npm ci
-npx playwright install --with-deps chromium
+if [ "$(uname -s)" = Linux ]; then npx playwright install-deps chromium; else npx playwright install chromium; fi
 npm test
 ```
 
-The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. Chromium then checks that the fresh and cached responses under coverage match that HTML exactly.
+The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. On Linux the test installs Chrome for Testing through Core using the same pin as the demo. Other hosts use Playwright Chromium. The browser then checks that the fresh and cached responses under coverage match that HTML exactly.
 
 See the [integration scenarios](scenarios.md) for what each fixture checks. The Twig fixture checks that uploads bypass a hoisted `fetch` function and application wrappers around `fetch` and `JSON.stringify`. It also imports a module with a local `crypto` binding and verifies that executing modified PHP invalidates the run even after the file is restored.
 
@@ -26,7 +26,7 @@ A fresh server then instruments Playwright's trace viewer without loading it in 
 
 ## Demo reports in CI
 
-The [demo workflow](../.github/workflows/demo-reports.yml) runs all [four combinations](../compose/README.md#run-the-demo) on pull requests, pushes to `main` and manual dispatch. The workflow checks the four native test outcomes, five upstream templates, PHP controller hits, JavaScript statement and branch counts and matching source hashes and counters across runners. PHP and JavaScript must also agree across view engines. Download the combined `markolens-demo-reports` artifact and open `index.html` to review a pull request offline.
+The [demo workflow](../.github/workflows/demo-reports.yml) runs all [four combinations](../compose/README.md#run-the-demo) on pull requests, pushes to `main` and manual dispatch. The workflow checks the four native test outcomes, five upstream templates, PHP controller hits, JavaScript statement and branch counts and matching source hashes and counters across runners. PHP and JavaScript must also agree across view engines. Before assembling the site, Core verifies the Cypress regression results, pinned Chrome version and build provenance. Download the combined `markolens-demo-reports` artifact and open `index.html` to review a pull request offline.
 
 Successful runs on `main` publish the four reports and README badges to GitHub Pages. Select **GitHub Actions** as the Pages source in the repository settings before the first deployment. Pull requests only produce artifacts. Rerun all four jobs together to assemble a new set of reports from one attempt.
 

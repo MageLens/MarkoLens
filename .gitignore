@@ -6,3 +6,4 @@
 /tests/*/vendor/
 /compose/coverage/
 /compose/.runtime/
+/compose/report/node_modules/

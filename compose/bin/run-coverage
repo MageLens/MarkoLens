@@ -15,10 +15,11 @@ if [[ ! $revision =~ ^[0-9a-f]{40}$ || $revision != "$(cat demo/samples.commit)"
     exit 1
 fi
 
+source demo/chrome.sh
 export MARKO_RUNNER="$runner" MARKO_SUITE="$PWD/.runtime/$revision/Test/$suite"
-export MARKO_DEMO_DOCKERFILE="$PWD/demo/Dockerfile"
 export MARKOLENS_UID="$(id -u)" MARKOLENS_GID="$(id -g)" MARKOLENS_PORT=0
 work=$(mktemp -d "$PWD/.runtime/coverage.XXXXXXXX")
+export MARKO_RUNNER_CONTEXT="$work/runner"
 export MARKO_APP="$work/app" COMPOSE_PROJECT_NAME="markolens-demo-$(basename "$work" | tr '[:upper:].' '[:lower:]-')"
 compose=(docker compose -f compose.yaml -f demo/compose.yaml)
 cleanup() {
@@ -37,18 +38,35 @@ docker run --rm --user "$MARKOLENS_UID:$MARKOLENS_GID" -e COMPOSER_HOME=/tmp -e 
     composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 \
     install --no-interaction --no-plugins --no-scripts --no-dev --no-progress --prefer-dist
 
+# The demo uses the CLI from our Core-compatible lock, never the sample project's standalone binary.
+mkdir -p "$MARKO_RUNNER_CONTEXT/.runtime/template-package"
+cp report/package{,-lock}.json "$MARKO_RUNNER_CONTEXT/"
+docker build --target core --output "type=local,dest=$MARKO_RUNNER_CONTEXT/.runtime/core" report
 "${compose[@]}" build web report runner
-if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 60 web; then
-    "${compose[@]}" logs web >&2
+if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 90 web runner; then
+    "${compose[@]}" logs web runner >&2
     exit 1
+fi
+"${compose[@]}" exec -T runner node /opt/magelens/browser-smoke.cjs
+if [[ $runner == cypress ]]; then
+    "${compose[@]}" exec -T runner node /opt/magelens/regressions/run.cjs /app/database
+    args=(--browser chrome-for-testing --reporter junit --reporter-options mochaFile=/app/database/results.xml)
+else
+    args=(--reporter=list,junit --output=/tmp/test-results)
 fi
 "${compose[@]}" exec -T web php vendor/bin/marko db:migrate --generate --no-interaction
 MARKO_EDITOR_PASSWORD=$("${compose[@]}" exec -T web php -r 'echo bin2hex(random_bytes(24));')
 export MARKO_EDITOR_PASSWORD
 echo "Running $suite on Marko Admin Panel ($driver)"
-"${compose[@]}" run --rm -T --no-deps -e MARKO_EDITOR_PASSWORD runner || { "${compose[@]}" logs web >&2; exit 1; }
+"${compose[@]}" exec -T -w /workspace/suite -e MARKO_EDITOR_PASSWORD runner \
+    npm test -- "${args[@]}" || { "${compose[@]}" logs web >&2; exit 1; }
 "${compose[@]}" exec -T web php < demo/verify.php
 ./bin/report coverage
+if [[ $runner == cypress ]]; then
+    cp "$MARKO_APP/database/cypress-runner-results.json" coverage/
+else
+    rm -f coverage/cypress-runner-results.json
+fi
 cp "$MARKO_APP/vendor/marko/admin-panel-$driver/LICENSE" coverage/combined/marko-templates.LICENSE
 cp "$MARKO_APP/vendor/marko/admin-panel/LICENSE" coverage/combined/marko-admin-panel.LICENSE
 printf 'Open file://%s/coverage/index.html\n' "$PWD"

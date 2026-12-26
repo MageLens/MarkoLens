@@ -7,13 +7,15 @@ WORKDIR /tools
 
 FROM runtime AS tools
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+RUN npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 
 FROM scratch AS core
 COPY --from=tools /tools/node_modules/@magelens/core/ /
 
 FROM runtime
 COPY --from=tools /tools/node_modules/mustache/ ./node_modules/mustache/
+COPY --from=tools /tools/node_modules/istanbul-lib-coverage/ ./node_modules/istanbul-lib-coverage/
+COPY --from=core /istanbul-coverage/v1/ ./node_modules/@magelens/core/istanbul-coverage/v1/
 COPY --from=core /package.json /LICENSE ./node_modules/@magelens/core/
 COPY --from=core /shared-coverage/lib/ ./node_modules/@magelens/core/shared-coverage/lib/
 COPY --from=core /shared-coverage/assets/ ./node_modules/@magelens/core/shared-coverage/assets/

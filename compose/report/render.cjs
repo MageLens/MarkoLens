@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Elastic-2.0
 // License: see LICENSE in the repository root.
 
-const { readFileSync, writeFileSync } = require('node:fs');
+const { readSync, writeFileSync } = require('node:fs');
 const core = require('@magelens/core/shared-coverage/v1');
+const { mergeCounters } = require('@magelens/core/istanbul-coverage/v1');
 
 const output = process.argv[2] ?? '/output';
-const { coverage, istanbul } = JSON.parse(readFileSync(0, 'utf8'));
-const { files, php, javascript, sources } = coverage;
+const input = lines();
+const { files, php, javascript, sources } = JSON.parse(input.next().value);
+const baseline = JSON.parse(input.next().value);
+const merged = mergeCounters({ baseline, inputs: snapshots() });
 const listing = [];
 const rows = [];
 const scripts = {};
@@ -21,16 +24,35 @@ const lineMap = file => ({
 const metricCell = ({ covered, total }) => ({ metric: core.metric(covered, total) });
 const heading = label => ({ label, span: 3 });
 
-function scriptView (path, counters) {
-    const data = istanbul[path];
-    if (data?.path !== path) throw new Error('Missing Istanbul inventory for ' + path);
-    // Restore the statement, function and branch order used by the browser observer.
-    let index = 0;
-    for (const group of [data.s, data.f, ...Object.values(data.b)]) {
-        for (const key of Object.keys(group)) group[key] = counters[index++];
+// Core consumes a synchronous iterable. Read one document at a time even for large bundles.
+function* lines () {
+    const buffer = Buffer.alloc(65536);
+    const decoder = new TextDecoder();
+    let pending = '';
+    let size;
+    while ((size = readSync(0, buffer)) !== 0) {
+        const chunk = decoder.decode(buffer.subarray(0, size), { stream: true }).split('\n');
+        chunk[0] = pending + chunk[0];
+        pending = chunk.pop();
+        yield* chunk;
     }
-    if (index !== counters.length) throw new Error('Unexpected Istanbul counter map for ' + path);
-    return core.adapters.javascript(data);
+    if (pending || decoder.decode()) throw new Error('Incomplete coverage input');
+}
+
+function* snapshots () {
+    for (const line of input) {
+        const [path, counters] = JSON.parse(line);
+        const data = baseline[path];
+        if (data?.path !== path) throw new Error('Missing Istanbul inventory for ' + path);
+        // Share the source locations and restore counters in the order used by observe.cjs.
+        const { s, f, b } = structuredClone({ s: data.s, f: data.f, b: data.b });
+        let index = 0;
+        for (const group of [s, f, ...Object.values(b)]) {
+            for (const key of Object.keys(group)) group[key] = counters[index++];
+        }
+        if (index !== counters.length) throw new Error('Unexpected Istanbul counter map for ' + path);
+        yield { [path]: { ...data, s, f, b } };
+    }
 }
 
 function counterTable (counters) {
@@ -85,7 +107,7 @@ function language (key, label, scope, intro) {
     const entries = [];
     const totals = { covered: 0, total: 0 };
     for (const [path, file] of Object.entries(scope)) {
-        const view = key === 'js' ? scriptView(path, file.counters) : lineMap(file);
+        const view = key === 'js' ? core.adapters.javascript(merged.fileCoverageFor(path).data) : lineMap(file);
         if (view.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
         const entry = {
             path, extension: key === 'template' ? 'html' : key, href: 'source-' + (listing.length + 1) + '.html',

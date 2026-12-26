@@ -41,25 +41,18 @@ final class JavaScript
         http_response_code(204);
     }
 
-    /** Merge cumulative counter snapshots once per document, then add independent documents. */
-    public static function report(array $assets): array
+    /** Yield one independent set of counters per file and document. */
+    public static function snapshots(array $assets): \Generator
     {
         $records = fopen(self::LOG, 'r');
         if (!flock($records, LOCK_SH)) throw new RuntimeException('Cannot lock JavaScript hits');
         try {
             $pages = self::snapshotOffsets($records, $assets);
-            $files = [];
-            foreach ($assets as $file => $asset) {
-                $sums = array_fill(0, $asset['count'], 0);
-                foreach ($pages[$file] ?? [] as $offsets) {
-                    foreach (self::maxima($records, $offsets) as $i => $value) {
-                        $sums[$i] += $value;
-                        if ($sums[$i] > 9007199254740991) throw new RuntimeException('Invalid JavaScript count');
-                    }
+            foreach ($pages as $file => $documents) {
+                foreach ($documents as $offsets) {
+                    yield [$file, self::maxima($records, $offsets)];
                 }
-                $files[$file] = ['sha256' => $asset['sha256'], 'counters' => $sums];
             }
-            return $files;
         } finally {
             fclose($records);
         }

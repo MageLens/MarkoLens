@@ -16,7 +16,7 @@ jobs:
   report:
     name: Admin Panel · ${{ matrix.engine }} · ${{ matrix.runner }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -60,11 +60,13 @@ jobs:
         with:
           pattern: '*-attempt-${{ github.run_attempt }}'
           path: reports
-      - name: Verify PHP, JavaScript and templates across both runners
+      - run: npm --prefix compose/report ci --omit=dev --omit=optional --ignore-scripts
+      - name: Verify runner provenance and coverage across both runners
         run: |
           for report in reports/*-attempt-"$GITHUB_RUN_ATTEMPT"; do
             mv "$report" "${report%-attempt-*}"
           done
+          source compose/demo/chrome.sh
           node tests/demo/assemble-site.cjs reports site "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

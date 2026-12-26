@@ -55,7 +55,7 @@ if (!$requests) {
     throw new RuntimeException('No HTTP requests recorded. Visit the application first.');
 }
 
-$javascript = JavaScript::report($inventory['assets']);
+$javascript = $inventory['assets'];
 $sources = [];
 $digests = array_map(static fn(array $file) => $file['sha256'], $files + $javascript);
 foreach ($digests + $inventory['php'] as $path => $digest) {
@@ -69,8 +69,21 @@ foreach ($digests + $inventory['php'] as $path => $digest) {
 
 $php = PhpCoverage::report($inventory['php'], $merged, $sources);
 
-// Stream the Istanbul maps straight to Node. Decoding the nested locations in PHP can exhaust memory.
-echo '{"coverage":', json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
-echo ',"istanbul":';
-if (readfile("$dir/istanbul.json") === false) throw new RuntimeException('Cannot read Istanbul inventory');
-echo '}';
+// One JSON value per line. Keep the nested Istanbul maps out of PHP memory.
+echo json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
+$baseline = fopen("$dir/istanbul.json", 'r');
+$hash = hash_init('sha256');
+while (!feof($baseline)) {
+    $chunk = fread($baseline, 65536);
+    if ($chunk === false) throw new RuntimeException('Cannot read Istanbul inventory');
+    hash_update($hash, $chunk);
+    echo $chunk;
+}
+fclose($baseline);
+if (hash_final($hash) !== $inventory['baselineHash']) {
+    throw new RuntimeException('JavaScript baseline changed during coverage. Recreate the container.');
+}
+echo "\n";
+foreach (JavaScript::snapshots($javascript) as $snapshot) {
+    echo json_encode($snapshot, JSON_THROW_ON_ERROR), "\n";
+}

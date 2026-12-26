@@ -30,6 +30,19 @@ function project (t) {
     };
 }
 
+test('the demo and report lock Cypress and Istanbul to the same tagged Core archive', () => {
+    const manifest = require('../../compose/report/package.json');
+    const { packages } = require('../../compose/report/package-lock.json');
+    const core = packages['node_modules/@magelens/core'];
+    assert.equal(core.resolved, manifest.dependencies['@magelens/core']);
+    assert.equal(core.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + core.version);
+    assert.match(core.integrity, /^sha512-/);
+    assert.equal(manifest.dependencies['istanbul-lib-coverage'], core.peerDependencies['istanbul-lib-coverage']);
+    assert.equal(packages['node_modules/istanbul-lib-coverage'].version, core.peerDependencies['istanbul-lib-coverage']);
+    assert.equal(manifest.devDependencies.cypress, core.peerDependencies.cypress);
+    assert.equal(packages['node_modules/cypress'].version, core.peerDependencies.cypress);
+});
+
 test('ordinary installation never downloads samples or builds a browser', t => {
     const p = project(t);
     const result = p.run([]);

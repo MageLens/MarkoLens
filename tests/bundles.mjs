@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 const [url, report, output] = process.argv.slice(2);
 const endpoint = url + '/__markolens/javascript';
 const documents = 260;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_FOR_TESTING });
 try {
     const page = await browser.newPage();
     await page.goto(url);

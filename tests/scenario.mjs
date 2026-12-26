@@ -140,7 +140,7 @@ function checkIndex(index, details, expectedTotals, footer = { 1: 0, 2: 0, 3: 0 
     assert.deepEqual(totals, expectedTotals);
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_FOR_TESTING });
 
 try {
     const page = await browser.newPage();
@@ -318,6 +318,9 @@ try {
         assert.deepEqual(javascript.files['public/hoist.js'].lines, { 1: 1, 3: 0, 4: 0 });
         assert.deepEqual(javascript.files['public/wrapper.js'].metrics.Branches, { covered: 2, total: 4 });
         assert.deepEqual(javascript.files['public/offline.mjs'].lines, { 1: 0 });
+        assert.deepEqual(javascript.files['public/fee.js'].metrics, {
+            Statements: { covered: 2, total: 2 }, Functions: { covered: 1, total: 1 }, Branches: { covered: 0, total: 0 }
+        });
         assert.deepEqual(javascript.files['public/fee.js'].lines, { 1: 2 * queries.length });
     } else {
         assert.deepEqual(javascript.totals, { covered: 0, total: 0 });

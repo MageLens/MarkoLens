@@ -18,7 +18,7 @@ The browser sends counters to `/__markolens/javascript` on the same origin. Mark
 
 Each file sends its first snapshot after evaluation and batches later changes in microtasks. Concurrent uploads share the browser's keepalive quota. If a keepalive fetch fails before receiving a response, MarkoLens retries the same snapshot once without keepalive. The receiver checks the run token, path, counter shape and values.
 
-At export, MarkoLens indexes each snapshot's location in the log by file and document. It reads one document's snapshots at a time and adds the highest value of each counter to the file total. Retries and out-of-order uploads cannot add duplicate hits.
+At export, MarkoLens indexes each snapshot's location in the log by file and document. It reads one document's snapshots at a time and sends the highest value of each counter to the offline renderer. The server verifies the startup inventory’s SHA-256 digest before the renderer uses [Core’s Istanbul merger](https://github.com/MageLens/Core/tree/v0.5.1/istanbul-coverage) to add independent documents to the zero-hit baseline. Retries and out-of-order uploads cannot add duplicate hits.
 
 Use a fresh browser context when recreating the server. Allow same-origin requests and wait for application activity to finish before exporting. A blocked upload, integrity check, interrupted script or early browser shutdown can leave hits missing. The browser console reports failed uploads. Keep the coverage server local.
 
@@ -88,4 +88,4 @@ The project is mounted read-only. Compiled views, hit records and other `storage
 
 ## Report generation
 
-The PHP server sends the verified sources and hit counts to a temporary Node container with no network access. It streams the Istanbul inventory directly to Node, where the renderer matches JavaScript counters to their source locations. The renderer only mounts a temporary output directory. It uses [Core’s shared coverage API](https://github.com/MageLens/Core/tree/main/shared-coverage) for line states, metrics, tables, source pages and the searchable directory tree. The [report lockfile](report/package-lock.json) pins the Core version.
+The PHP server sends the verified sources and hit counts to a temporary Node container with no network access. It streams the Istanbul inventory directly to Node, where the renderer matches JavaScript counters to their source locations. The renderer only mounts a temporary output directory. It uses [Core’s shared coverage API](https://github.com/MageLens/Core/tree/v0.5.1/shared-coverage) for line states, metrics, tables, source pages and the searchable directory tree. The [report lockfile](report/package-lock.json) pins the same Core package for the renderer and the [browser runner](https://github.com/MageLens/Core/tree/v0.5.1/browser-runner). Core sets the Cypress version for both the CLI and the patched binary.
