@@ -9,11 +9,7 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
-use PhpToken;
-use SebastianBergmann\CodeCoverage\CodeCoverage;
-use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
-use SebastianBergmann\CodeCoverage\Driver\Selector;
-use SebastianBergmann\CodeCoverage\Filter;
+use MageLens\Core\PhpCoverage\V1 as Php;
 
 final class PhpCoverage
 {
@@ -34,47 +30,27 @@ final class PhpCoverage
         return $files;
     }
 
-    public static function report(array $inventory, array $hits, array $sources): array
+    public static function report(array $inventory, array $hits): array
     {
         if (!$inventory) return [];
-        require __DIR__ . '/vendor/autoload.php';
-        $filter = new Filter();
-        $raw = [];
-        foreach ($inventory as $file => $_) {
-            $path = getcwd() . '/' . $file;
-            $filter->includeFile($path);
+        require_once '/opt/report/vendor/autoload.php';
+        require_once '/opt/php-coverage/index.php';
+        $root = getcwd();
+        $scope = $raw = $hashes = [];
+        foreach ($inventory as $file => $digest) {
+            $path = "$root/$file";
+            $scope[$path] = $hashes["src/$file"] = $digest;
             if (isset($hits[$file])) $raw[$path] = $hits[$file];
         }
-        $coverage = new CodeCoverage((new Selector())->forLineCoverage($filter), $filter);
-        $coverage->includeUncoveredFiles();
-        $coverage->append(RawCodeCoverageData::fromLineCoverage($raw), 'HTTP');
-
-        $measured = $coverage->getData()->lineCoverage();
+        $report = Php\reportData($scope, $raw, $hashes, 'HTTP', $root, $root);
+        // Core already filtered executable lines. Another analysis can restore literal HTML and PHP tags.
+        $measured = $report->getData(raw: true)->lineCoverage();
         $files = [];
         foreach ($inventory as $file => $digest) {
-            $lines = [];
-            $code = self::phpLines($sources[$file]);
-            foreach ($measured[getcwd() . '/' . $file] ?? [] as $line => $tests) {
-                if ($tests !== null && isset($code[$line])) $lines[$line] = (int) (bool) $tests;
-            }
+            $lines = array_map(static fn(array $tests): int => (int) (bool) $tests, $measured["$root/$file"] ?? []);
             ksort($lines);
             $files[$file] = ['sha256' => $digest, 'lines' => (object) $lines];
         }
         return $files;
-    }
-
-    // Expanded executable ranges can span comments and literal HTML in mixed PHP files.
-    private static function phpLines(string $source): array
-    {
-        $lines = [];
-        foreach (PhpToken::tokenize(str_replace(["\r\n", "\r"], "\n", $source)) as $token) {
-            if ($token->is([T_INLINE_HTML, T_OPEN_TAG, T_CLOSE_TAG, T_COMMENT, T_DOC_COMMENT, T_WHITESPACE])) {
-                continue;
-            }
-            foreach (explode("\n", $token->text) as $offset => $text) {
-                if (trim($text) !== '') $lines[$token->line + $offset] = true;
-            }
-        }
-        return $lines;
     }
 }

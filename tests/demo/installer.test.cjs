@@ -30,7 +30,7 @@ function project (t) {
     };
 }
 
-test('the demo and report lock Cypress and Istanbul to the same tagged Core archive', () => {
+test('the demo and report lock Istanbul to the same tagged Core archive', () => {
     const manifest = require('../../compose/report/package.json');
     const { packages } = require('../../compose/report/package-lock.json');
     const core = packages['node_modules/@magelens/core'];
@@ -39,8 +39,28 @@ test('the demo and report lock Cypress and Istanbul to the same tagged Core arch
     assert.match(core.integrity, /^sha512-/);
     assert.equal(manifest.dependencies['istanbul-lib-coverage'], core.peerDependencies['istanbul-lib-coverage']);
     assert.equal(packages['node_modules/istanbul-lib-coverage'].version, core.peerDependencies['istanbul-lib-coverage']);
-    assert.equal(manifest.devDependencies.cypress, core.peerDependencies.cypress);
-    assert.equal(packages['node_modules/cypress'].version, core.peerDependencies.cypress);
+});
+
+test('host tests and demo select their runners through the same Core archive', () => {
+    const demo = require('../../compose/report/package-lock.json').packages;
+    const host = require('../../package-lock.json').packages;
+    const core = demo['node_modules/@magelens/core'];
+    assert.equal(host['node_modules/cypress'], undefined);
+    for (const [packages, manifest] of [[host, require('../../package.json')], [demo, require('../../compose/report/package.json')]]) {
+        const selected = packages === host ? ['@playwright/test'] : ['@playwright/test', 'cypress'];
+        for (const name of selected) {
+            assert.equal(manifest.devDependencies[name], '*');
+            assert.equal(packages[''].devDependencies[name], '*');
+            assert.equal(packages['node_modules/' + name].version, core.peerDependencies[name]);
+        }
+        for (const name of ['playwright', 'playwright-core']) {
+            assert.equal(manifest.devDependencies[name], undefined);
+            assert.equal(packages['node_modules/' + name].version, core.peerDependencies['@playwright/test']);
+        }
+    }
+    assert.equal(host['node_modules/@magelens/core'].integrity, core.integrity);
+    assert.equal(require('../../package.json').devDependencies['@magelens/core'], core.resolved);
+    assert.equal(host['node_modules/@magelens/core'].resolved, core.resolved);
 });
 
 test('ordinary installation never downloads samples or builds a browser', t => {
