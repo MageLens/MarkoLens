@@ -1,0 +1,9 @@
+{
+  "name": "markolens-instrument",
+  "private": true,
+  "license": "Elastic-2.0",
+  "dependencies": {
+    "@babel/core": "7.29.21",
+    "istanbul-lib-instrument": "6.0.3"
+  }
+}

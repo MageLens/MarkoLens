@@ -160,6 +160,37 @@ try {
         assert.equal(response.status(), 200);
         const plainHtml = readFileSync(resolve(baseline, `${offset}.html`), 'utf8');
         assert.equal(await response.text(), plainHtml, 'Coverage changed the standard Marko response');
+        if (scenario === 'twig') {
+            const endpoint = url + '/__markolens/javascript';
+            const accepted = () => page.waitForResponse(r => r.url() === endpoint && r.status() === 204);
+            if (offset === 0) {
+                await page.evaluate(() => { window.browserFetch = window.fetch; });
+                await Promise.all([accepted(), page.addScriptTag({ url: url + '/hoist.js' })]);
+                assert.equal(await page.evaluate(() => window.hoistedCalls), 0, 'Upload ran a hoisted fetch');
+                await page.evaluate(() => { window.fetch = window.browserFetch; });
+            }
+            const [, binding] = await Promise.all([accepted(), page.evaluate(async () => (await import('/wrapper.js')).crypto)]);
+            assert.equal(binding, null);
+            const [initial] = await Promise.all([accepted(), page.addScriptTag({ url: url + '/fee.js?version=1' })]);
+            const [, cost] = await Promise.all([accepted(), page.evaluate(() => window.addFee(0, 5))]);
+            assert.equal(cost, 6);
+            assert.equal(await page.evaluate(() => window.fetchCalls), 0, 'Coverage uploads ran the fetch wrapper');
+            assert.equal(await page.evaluate(() => window.stringifyCalls), 0, 'Coverage uploads ran the JSON wrapper');
+            await Promise.all([accepted(), page.evaluate(() => JSON.stringify([1]))]);
+            assert.equal(await page.evaluate(() => window.stringifyCalls), 1, 'Expected only the application serialization');
+            await Promise.all([accepted(), page.evaluate(() => fetch('/catalog.css').then(r => r.text()))]);
+            assert.equal(await page.evaluate(() => window.fetchCalls), 1, 'Expected only the application fetch');
+            const request = initial.request();
+            const headers = { 'X-MarkoLens': request.headers()['x-markolens'] };
+            const sample = JSON.parse(request.postData());
+            const replay = data => page.request.post(endpoint, { headers, data }).then(response => response.status());
+            // A late duplicate must neither overwrite newer counts nor add an extra hit.
+            assert.equal(await replay(sample), 204);
+            assert.equal(await replay({ ...sample, file: 'public/unknown.js' }), 400);
+            assert.equal(await replay({ ...sample, counters: [] }), 400);
+            assert.equal(await replay({ ...sample, counters: sample.counters.map(() => -1) }), 400);
+            assert.equal((await page.request.post(endpoint, { data: sample })).status(), 403);
+        }
         if (saved) {
             assert.equal(plainHtml.trim().replace(/\s+/g, ' '), '<small>Market</small> <footer>Market</footer>');
             if (params.has('from')) fromCalls++;
@@ -275,7 +306,23 @@ try {
     }
 
     // Browse the exported Core report from disk, including all its local assets.
-    const { files } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
+    const summary = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
+    const { php, javascript } = summary;
+    assert.ok(php.totals.covered > 0 && php.totals.total >= php.totals.covered);
+    assert.ok(Object.values(php.files['app/catalog/src/Controller/CatalogController.php'].lines).includes(1));
+    assert.ok(Object.keys(php.files).every(name => name.startsWith('app/') || name.startsWith('modules/')));
+    if (scenario === 'twig') {
+        assert.deepEqual(php.files['app/catalog/Archive.php'].lines, { 1: 0 });
+        assert.deepEqual(Object.keys(javascript.files).sort(), ['public/fee.js', 'public/hoist.js', 'public/offline.mjs', 'public/wrapper.js']);
+        assert.deepEqual(javascript.totals, { covered: 14, total: 19 });
+        assert.deepEqual(javascript.files['public/hoist.js'].lines, { 1: 1, 3: 0, 4: 0 });
+        assert.deepEqual(javascript.files['public/wrapper.js'].metrics.Branches, { covered: 2, total: 4 });
+        assert.deepEqual(javascript.files['public/offline.mjs'].lines, { 1: 0 });
+        assert.deepEqual(javascript.files['public/fee.js'].lines, { 1: 2 * queries.length });
+    } else {
+        assert.deepEqual(javascript.totals, { covered: 0, total: 0 });
+    }
+    const files = { ...summary.files, ...php.files, ...javascript.files };
     const indexUrl = pathToFileURL(resolve(output, 'index.html')).href;
     await page.goto(indexUrl);
     assert.equal(await page.locator('#coverage-data').count(), 1, 'Expected the Core directory browser');
@@ -285,7 +332,10 @@ try {
     const pages = readdirSync(resolve(output, 'combined')).filter(name => /^source-\d+\.html$/.test(name));
     assert.deepEqual(pages.map(name => 'combined/' + name).sort(), data.files.map(file => file.href).sort(),
         'An earlier export left stale template sources');
-    assert.ok((await page.locator('#summary').textContent()).includes(`${expected.covered} / ${expected.total}`));
+    assert.ok((await page.locator('#by-language').textContent()).includes(`${expected.covered} / ${expected.total}`));
+    const total = data.files.reduce((sum, file) => sum + file.total, 0);
+    const covered = data.files.reduce((sum, file) => sum + file.covered, 0);
+    assert.ok((await page.locator('#summary').textContent()).includes(`${covered} / ${total}`));
     assert.equal(await page.locator('link[rel="stylesheet"]').getAttribute('href'), 'combined/report.css');
     assert.ok(readFileSync(resolve(output, 'combined/php-code-coverage.LICENSE'), 'utf8').length > 0);
 
@@ -301,6 +351,7 @@ try {
 
     let missedNotices = 0;
     for (const { path, href } of data.files) {
+        if (!summary.files[path] && scenario !== 'twig') continue;
         const source = readFileSync(resolve(baseline, 'fixture', path), 'utf8');
         assert.equal(files[path].sha256, createHash('sha256').update(source).digest('hex'), path);
         const lastLine = source.replace(/\n$/, '').split('\n').length;
@@ -316,7 +367,7 @@ try {
         ));
         assert.deepEqual(lines, Object.fromEntries(Object.entries(files[path].lines).map(([line, hits]) =>
             [line, [hits, hits ? 'covered' : 'uncovered']])));
-        missedNotices += await page.locator('tr.line.uncovered').filter({ hasText: 'notice' }).count();
+        if (summary.files[path]) missedNotices += await page.locator('tr.line.uncovered').filter({ hasText: 'notice' }).count();
         assert.equal(await page.locator('td.code input').count(), 0, 'Source HTML must be escaped');
     }
     assert.equal(missedNotices, repository || dispatch || coalesce || imports || includes || saved ? 2 : 3);

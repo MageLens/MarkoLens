@@ -393,6 +393,40 @@ TWIG
         sed -e "s/{% set content = include('catalog::footer') %}/{{/" -e 's/{{ content }}/    include(footer) }}/' \
             tests/fixture/app/catalog/resources/views/index.twig > "$work/fixture/app/catalog/resources/views/index.$extension"
     fi
+    if [[ $scenario == twig ]]; then
+        echo '<?php function neverCalled(): int { return 12; }' > "$work/fixture/app/catalog/Archive.php"
+        cat > "$work/fixture/public/hoist.js" <<'JS'
+window.hoistedCalls = 0;
+function fetch(...args) {
+    window.hoistedCalls++;
+    return window.browserFetch(...args);
+}
+JS
+        # A module can shadow browser globals and wrap both fetch and JSON.stringify.
+        # Cap recursion so a broken observer fails the test without hanging Chromium.
+        cat > "$work/fixture/public/wrapper.js" <<'JS'
+export const crypto = null;
+export const original = window.fetch;
+window.fetchCalls = 0;
+window.fetch = (...args) => {
+    if (++window.fetchCalls === 5) {
+        window.fetch = original;
+    }
+    return original(...args);
+};
+const stringify = JSON.stringify;
+window.stringifyCalls = 0;
+JSON.stringify = (...args) => {
+    if (++window.stringifyCalls === 5) {
+        JSON.stringify = stringify;
+    }
+    return stringify(...args);
+};
+JS
+        echo 'window.addFee = function (cost, cost) { return cost + 1; };' > "$work/fixture/public/fee.js"
+        echo 'window.offline = true;' > "$work/fixture/public/offline.mjs"
+        echo 'window.fail = true;' > "$work/fixture/public/ignored.spec.js"
+    fi
     cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"
     composer install --working-dir="$MARKO_APP" --no-interaction --no-plugins --no-scripts --no-progress
@@ -443,6 +477,18 @@ TWIG
     diff -ru "$work/fixture/modules" "$MARKO_APP/modules"
 
     cp -R "$work/report" "$work/saved"
+    if [[ $scenario == twig ]]; then
+        for path in app/catalog/Archive.php public/fee.js; do
+            echo 'Changed' >> "$MARKO_APP/$path"
+            if "$report" "$work/report" >"$work/log" 2>&1; then
+                echo "Accepted hits against a changed file $path" >&2
+                exit 1
+            fi
+            grep -F "$path" "$work/log"
+            diff -ru "$work/saved" "$work/report"
+            cp "$work/fixture/$path" "$MARKO_APP/$path"
+        done
+    fi
     echo 'Changed' >> "$MARKO_APP/app/catalog/resources/views/index.$extension"
     if "$report" "$work/report" >"$work/log" 2>&1; then
         echo 'Accepted hits against a changed template' >&2
@@ -450,6 +496,31 @@ TWIG
     fi
     grep -F 'Template changed during coverage' "$work/log"
     diff -ru "$work/saved" "$work/report"
+    if [[ $scenario == twig ]]; then
+        cp "$views/index.twig" "$MARKO_APP/app/catalog/resources/views/index.twig"
+        path=app/catalog/src/Controller/CatalogController.php
+        sed -i '/^        $config = /c\        return Response::html("changed");' "$MARKO_APP/$path"
+        curl -fsS "$url/" | grep -Fx changed
+        cp "$work/fixture/$path" "$MARKO_APP/$path"
+        curl -fsS "$url/" | cmp "$work/0.html" -
+        if "$report" "$work/report" >"$work/log" 2>&1; then
+            echo 'Accepted hits from a modified and restored PHP controller' >&2
+            exit 1
+        fi
+        grep -F "PHP changed during coverage: $path" "$work/log"
+        diff -ru "$work/saved" "$work/report"
+
+        # The unused trace viewer's Istanbul maps exceed PHP's 128 MB limit when decoded.
+        cp -R node_modules/playwright-core/lib/vite/traceViewer "$MARKO_APP/public/"
+        # 17,000 idle counters make each snapshot about 34 KB. The microtask triggers
+        # a second snapshot while the initial upload still holds the keepalive budget.
+        node -e '
+            console.log("queueMicrotask(() => {\n    window.ready = true;\n});");
+            console.log("function idle() {" + ("{" + "void 0;".repeat(100) + "}").repeat(170) + "}");
+        ' > "$MARKO_APP/public/burst.js"
+        "${compose[@]}" up -d --force-recreate --timeout 1 --wait --wait-timeout 60
+        node tests/bundles.mjs "http://$("${compose[@]}" port web 8080)" "$report" "$work/bundles"
+    fi
     "${compose[@]}" down --volumes --timeout 1
     # Export into the same directory next time. Latte has fewer files than Twig.
     rm -rf "$MARKO_APP" "$work/saved" "$work/fixture"

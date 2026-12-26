@@ -23,7 +23,7 @@ $app->initialize(useDiscoveryCache: false, configure: $coverage->configure(...))
 
 if ($coverage->engineClass === Environment::class) {
     $loader = new ClassLoader();
-    $loader->addPsr4('MageLens\\TwigCodeCoverage\\', __DIR__ . '/twig-code-coverage');
+    $loader->addPsr4('MageLens\\TwigCodeCoverage\\', __DIR__ . '/vendor/magelens/twig-code-coverage/src');
     $loader->register(prepend: true);
 }
 

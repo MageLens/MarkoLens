@@ -7,22 +7,39 @@
 
 declare(strict_types=1);
 
-use MarkoLens\Coverage;
+use MarkoLens\{Coverage, JavaScript, PhpCoverage};
 
-// Let the built-in server serve public assets without booting or measuring Marko.
-$path = explode('?', $_SERVER['REQUEST_URI'], 2)[0];
-if (preg_match('~^/[\w./-]+\.(?:css|m?js|png|jpe?g|gif|webp|svg|ico|woff2?)$~iD', $path)) {
+$inventory = json_decode(file_get_contents('storage/markolens/application.json'), true, flags: JSON_THROW_ON_ERROR);
+$path = rawurldecode(explode('?', $_SERVER['REQUEST_URI'], 2)[0]);
+if ($path === '/__markolens/javascript') {
+    require __DIR__ . '/JavaScript.php';
+    JavaScript::receive($inventory);
+    return;
+}
+
+// Serve the instrumented copy of in-scope scripts. No asset request contributes PHP hits.
+if (preg_match('~^/[^\x00]+\.(?:css|m?js|png|jpe?g|gif|webp|svg|ico|woff2?)$~iD', $path)) {
     $asset = $_SERVER['DOCUMENT_ROOT'] . $path;
     if (realpath($asset) === $asset && is_file($asset)) {
-        return false;
+        $script = $inventory['assets']['public' . $path] ?? null;
+        if (!$script) return false;
+        header('Content-Type: text/javascript; charset=utf-8');
+        header('Cache-Control: no-store');
+        readfile('storage/markolens/' . $script['id'] . '.js');
+        return;
     }
 }
 
+require __DIR__ . '/PhpCoverage.php';
+pcov\start();
 [$app] = require __DIR__ . '/bootstrap.php';
 Coverage::beginRequest();
 try {
     $app->handleRequest();
 } finally {
-    Coverage::record();
-    $app->shutdown();
+    try {
+        Coverage::record(PhpCoverage::collect($inventory['php']));
+    } finally {
+        $app->shutdown();
+    }
 }

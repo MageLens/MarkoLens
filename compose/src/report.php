@@ -7,8 +7,10 @@
 
 declare(strict_types=1);
 
-use MarkoLens\Coverage;
+use MarkoLens\{Coverage, JavaScript, PhpCoverage};
 
+require __DIR__ . '/PhpCoverage.php';
+require __DIR__ . '/JavaScript.php';
 require __DIR__ . '/Coverage.php';
 
 set_exception_handler(static function (Throwable $error): never {
@@ -22,10 +24,21 @@ $records = fopen("$dir/hits.jsonl", 'r');
 if (!flock($records, LOCK_SH)) {
     throw new RuntimeException('Cannot lock template hits');
 }
+$inventory = json_decode(file_get_contents("$dir/application.json"), true, flags: JSON_THROW_ON_ERROR);
+$merged = [];
 $requests = 0;
 while (($record = fgets($records)) !== false) {
     ++$requests;
-    foreach (json_decode($record, true, flags: JSON_THROW_ON_ERROR) as $path => $lines) {
+    $request = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
+    foreach ($request['php'] as $path => $lines) {
+        if (!isset($inventory['php'][$path])) throw new RuntimeException("Unexpected PHP hit: $path");
+        if ($lines === null) throw new RuntimeException("PHP changed during coverage: $path. Recreate the container.");
+        foreach ($lines as $line => $hit) {
+            if (!in_array($hit, [-1, 1], true)) throw new RuntimeException("Invalid PHP hit: $path:$line");
+            $merged[$path][$line] = max($merged[$path][$line] ?? -1, $hit);
+        }
+    }
+    foreach ($request['templates'] as $path => $lines) {
         if (!isset($files[$path])) {
             throw new RuntimeException("Unexpected template hit: $path is outside the startup inventory.");
         }
@@ -42,14 +55,22 @@ if (!$requests) {
     throw new RuntimeException('No HTTP requests recorded. Visit the application first.');
 }
 
+$javascript = JavaScript::report($inventory['assets']);
 $sources = [];
-foreach ($files as $path => $file) {
+$digests = array_map(static fn(array $file) => $file['sha256'], $files + $javascript);
+foreach ($digests + $inventory['php'] as $path => $digest) {
     $source = Coverage::projectPath($path) === $path ? file_get_contents($path) : false;
-    if ($source === false || hash('sha256', $source) !== $file['sha256']) {
-        throw new RuntimeException("Template changed during coverage: $path. Recreate the container.");
+    if ($source === false || hash('sha256', $source) !== $digest) {
+        $type = isset($files[$path]) ? 'Template' : (isset($inventory['php'][$path]) ? 'PHP' : 'JavaScript');
+        throw new RuntimeException("$type changed during coverage: $path. Recreate the container.");
     }
     $sources[$path] = $source;
 }
 
-// Give the offline renderer the exact sources we verified, without mounting the application there.
-echo json_encode(compact('files', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+$php = PhpCoverage::report($inventory['php'], $merged, $sources);
+
+// Stream the Istanbul maps straight to Node. Decoding the nested locations in PHP can exhaust memory.
+echo '{"coverage":', json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+echo ',"istanbul":';
+if (readfile("$dir/istanbul.json") === false) throw new RuntimeException('Cannot read Istanbul inventory');
+echo '}';

@@ -41,9 +41,9 @@ final class Coverage
         return $path && str_starts_with($path, $root) && is_file($path) ? substr($path, strlen($root)) : null;
     }
 
-    public static function record(): void
+    public static function record(array $php): void
     {
-        $record = json_encode(self::$hits, JSON_THROW_ON_ERROR) . "\n";
+        $record = json_encode(['templates' => self::$hits, 'php' => $php], JSON_THROW_ON_ERROR) . "\n";
         if (file_put_contents('storage/markolens/hits.jsonl', $record, FILE_APPEND | LOCK_EX) !== strlen($record)) {
             throw new RuntimeException('Cannot write template hits');
         }

@@ -13,6 +13,8 @@ services:
       context: .
       args:
         - PHP_IMAGE
+    environment:
+      MARKOLENS_VENDOR_ROOTS: ${MARKOLENS_VENDOR_ROOTS:-}
     user: "${MARKOLENS_UID:-1000}:${MARKOLENS_GID:-1000}"
     read_only: true
     volumes:
