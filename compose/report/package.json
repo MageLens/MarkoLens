@@ -3,11 +3,11 @@
   "private": true,
   "license": "Elastic-2.0",
   "dependencies": {
-    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.6.0",
+    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.7.0",
     "istanbul-lib-coverage": "3.2.2"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
-    "cypress": "16.6.0"
+    "@playwright/test": "*",
+    "cypress": "*"
   }
 }
