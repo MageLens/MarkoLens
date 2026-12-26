@@ -462,7 +462,9 @@ JS
         "${compose[@]}" logs
         exit 1
     fi
-    if [[ $scenario == override.latte ]]; then
+    if [[ $scenario == twig ]]; then
+        "${compose[@]}" exec -T web php < tests/php-coverage.php
+    elif [[ $scenario == override.latte ]]; then
         "${compose[@]}" exec -T web php < tests/latte/compile.php
     fi
 

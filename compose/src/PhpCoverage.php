@@ -42,7 +42,9 @@ final class PhpCoverage
             $scope[$path] = $hashes["src/$file"] = $digest;
             if (isset($hits[$file])) $raw[$path] = $hits[$file];
         }
-        $measured = Php\reportData($scope, $raw, $hashes, 'HTTP', $root, $root)->getData()->lineCoverage();
+        $report = Php\reportData($scope, $raw, $hashes, 'HTTP', $root, $root);
+        // Core already filtered executable lines. Another analysis can restore literal HTML and PHP tags.
+        $measured = $report->getData(raw: true)->lineCoverage();
         $files = [];
         foreach ($inventory as $file => $digest) {
             $lines = array_map(static fn(array $tests): int => (int) (bool) $tests, $measured["$root/$file"] ?? []);
