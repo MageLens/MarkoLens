@@ -16,16 +16,56 @@ function project (t) {
     for (const entry of ['install.sh', 'demo', 'bin']) {
         fs.cpSync(path.join(compose, entry), path.join(root, entry), { recursive: true });
     }
-    const log = path.join(root, 'commands');
-    for (const command of ['git', 'docker']) {
-        fs.writeFileSync(path.join(root, command), '#!/bin/sh\necho "' + command + ' $*" >> "$LOG"\n', { mode: 0o755 });
+    fs.mkdirSync(path.join(root, 'report'));
+    for (const file of ['package.json', 'package-lock.json']) {
+        fs.copyFileSync(path.join(compose, 'report', file), path.join(root, 'report', file));
     }
+    const app = path.join(root, 'test project');
+    for (const dir of ['public', 'storage', 'vendor']) fs.mkdirSync(path.join(app, dir), { recursive: true });
+    fs.writeFileSync(path.join(app, 'vendor/autoload.php'), '');
+    const log = path.join(root, 'commands');
+    const pin = fs.readFileSync(path.join(root, 'demo/samples.commit'), 'utf8').trim();
+    // Exercise the real installers, runner and report export without GitHub or containers.
+    fs.writeFileSync(path.join(root, 'git'), `#!/bin/bash
+set -eu
+echo "git $*" >> "$LOG"
+case "$3" in
+    rev-parse) echo ${pin} ;;
+    archive)
+        mkdir -p "$5"/fixtures/{example,public}
+        touch "$5"/{fixtures/example/composer.json,fixtures/public/drafts.js,package-lock.json}
+        tar -cf - "$5" ;;
+esac
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(root, 'docker'), `#!/bin/bash
+set -eu
+echo "$MARKO_APP | docker $*" >> "$LOG"
+if [[ -n \${FAIL_AT:-} && $* == *"$FAIL_AT"* ]]; then exit 1; fi
+case "$*" in
+    *'config --environment') echo "COMPOSE_PROJECT_NAME=\${COMPOSE_PROJECT_NAME:-default-project}" ;;
+    'compose port web 8080') echo 127.0.0.1:8123 ;;
+    *'exec -T web php /opt/markolens/report.php') echo "export from $COMPOSE_PROJECT_NAME" >> "$LOG" ;;
+    'run '*)
+        mkdir -p "$MARKO_APP"/vendor/marko/admin-panel{,-twig,-latte}
+        touch "$MARKO_APP"/vendor/marko/admin-panel{,-twig,-latte}/LICENSE
+        ;;
+    *regressions/run.cjs*) touch "$MARKO_APP/database/cypress-runner-results.json" ;;
+    *':/output report')
+        output="$*"
+        output=\${output%:/output report}
+        output=\${output##*--volume }
+        mkdir "$output/combined"
+        touch "$output"/{index.html,coverage-summary.json,combined/tree.js} ;;
+esac
+`, { mode: 0o755 });
     return {
-        root,
+        root, app, pin,
+        profile: path.join(root, '.runtime/install-profile'),
+        clear: () => fs.writeFileSync(log, ''),
         commands: () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '',
-        run: (args, executable = './install.sh') => spawnSync(executable, args, {
+        run: (args, executable = './install.sh', env = {}) => spawnSync(executable, args, {
             cwd: root, encoding: 'utf8',
-            env: { PATH: root + ':' + process.env.PATH, LOG: log, MARKO_APP: '/project' }
+            env: { PATH: root + ':' + process.env.PATH, LOG: log, MARKO_APP: app, ...env }
         })
     };
 }
@@ -67,8 +107,9 @@ test('ordinary installation never downloads samples or builds a browser', t => {
     const p = project(t);
     const result = p.run([]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(p.commands(), /docker compose build web report\n/);
-    assert.doesNotMatch(p.commands(), /git|runner|sample/i);
+    assert.equal(p.commands(), ['config --environment', 'build web report', 'up -d --force-recreate --wait web', 'port web 8080']
+        .map(command => p.app + ' | docker compose ' + command + '\n').join(''));
+    assert.match(result.stdout, /COMPOSE_PROJECT_NAME=default-project \.\/bin\/report/);
 });
 
 test('reject ambiguous choices and non-demo flags before any downloads', t => {
@@ -80,42 +121,170 @@ test('reject ambiguous choices and non-demo flags before any downloads', t => {
     assert.equal(p.commands(), '');
 });
 
-test('missing profiles, invalid pins and stale profiles stop before starting Docker', t => {
+test('reinstall preserves changes to the downloaded suite and the previous selection', t => {
     const p = project(t);
-    assert.equal(p.run([], './bin/run-coverage').status, 1);
+    const { pin, profile } = p;
+    const suite = path.join(p.root, '.runtime', pin, 'Test/Cypress');
+    fs.mkdirSync(suite, { recursive: true });
+    const spec = path.join(suite, 'admin-panel.cy.js');
+    fs.writeFileSync(spec, 'local change');
+    fs.writeFileSync(profile, 'v1 demo latte playwright ' + pin + '\n');
+
+    const result = p.run(['--demo']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Move your edited/);
+    assert.equal(fs.readFileSync(spec, 'utf8'), 'local change');
+    assert.equal(fs.readFileSync(profile, 'utf8'), 'v1 demo latte playwright ' + pin + '\n');
+    assert.doesNotMatch(p.commands(), /docker/);
+});
+
+const coverage = './bin/run-coverage';
+
+test('coverage handles help and unsupported options before looking up an installation', t => {
+    const p = project(t);
+    for (const flag of ['--help', '-h']) {
+        const result = p.run([flag], coverage);
+        assert.equal(result.status, 0);
+        assert.match(result.stdout, /--runner=cypress\|playwright/);
+        assert.match(result.stdout, /\.\/bin\/report/);
+    }
+    for (const args of [['--start'], ['--unknown'], ['--runner=other'], ['--runner=cypress', '--runner=playwright']]) {
+        const result = p.run(args, coverage);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /--help/);
+    }
+    for (const args of [[], ['--runner=cypress']]) {
+        const missing = p.run(args, coverage);
+        assert.equal(missing.status, 1);
+        assert.match(missing.stderr, /MARKO_APP.*install\.sh --demo/);
+    }
+    assert.equal(fs.existsSync(path.join(p.root, '.runtime')), false);
+    assert.equal(p.commands(), '');
+});
+
+test('reject invalid targets, legacy or malformed selections and stale pins before Docker', t => {
+    const p = project(t);
+    for (const target of ['test project', p.root, p.app + '/missing']) {
+        const result = p.run([], './install.sh', { MARKO_APP: target });
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /MARKO_APP/);
+    }
     fs.mkdirSync(path.join(p.root, '.runtime'));
-    fs.writeFileSync(path.join(p.root, '.runtime/install-profile'), 'twig cypress ' + '0'.repeat(40) + '\n');
-    assert.equal(p.run([], './bin/run-coverage').status, 1);
+    const demo = 'twig cypress ' + p.pin;
+    for (const record of ['', demo, 'v1 demo ' + demo + ' extra', 'v1 demo ' + demo + '\nv1 app',
+        'v1 demo latte unknown ' + p.pin, 'v1 demo unknown cypress ' + p.pin, 'v1 demo twig cypress ' + '0'.repeat(40),
+        'v1 app 127.0.0.1:8123 ' + p.app, 'v1 app ../invalid 127.0.0.1:8123 ' + p.app,
+        'v1 app server 127.0.0.1:8123 relative', 'v1 app server 127.0.0.1:8123 /missing', 'v1 app server 127.0.0.1:99999 ' + p.app,
+        'v1 demo ' + demo]) {
+        fs.writeFileSync(p.profile, record + '\n');
+        const result = p.run([], coverage);
+        assert.equal(result.status, 1, record);
+        assert.match(result.stderr, /install\.sh/);
+    }
     fs.writeFileSync(path.join(p.root, 'demo/samples.commit'), 'main\n');
     assert.equal(p.run(['--demo']).status, 1);
     assert.equal(p.commands(), '');
 });
 
-test('reinstall preserves changes to the downloaded suite and the previous selection', t => {
+test('demo → application selects the external server and leaves reports untouched', t => {
     const p = project(t);
-    const pin = fs.readFileSync(path.join(p.root, 'demo/samples.commit'), 'utf8').trim();
-    const suite = path.join(p.root, '.runtime', pin, 'Test/Cypress');
-    fs.mkdirSync(suite, { recursive: true });
-    const spec = path.join(suite, 'admin-panel.cy.js');
-    const profile = path.join(p.root, '.runtime/install-profile');
-    fs.writeFileSync(spec, 'local change');
-    fs.writeFileSync(profile, 'latte playwright ' + pin + '\n');
-
-    // Simulate the pinned tree without contacting GitHub or starting a browser.
-    fs.writeFileSync(path.join(p.root, 'git'), `#!/bin/sh
-case "$3" in
-    rev-parse) echo ${pin} ;;
-    archive)
-        mkdir -p Test/Cypress/fixtures/example
-        touch Test/Cypress/fixtures/example/composer.json Test/Cypress/package-lock.json
-        echo published > Test/Cypress/admin-panel.cy.js
-        tar -cf - Test ;;
-esac
-`);
-    const result = p.run(['--demo']);
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Move your edited/);
-    assert.equal(fs.readFileSync(spec, 'utf8'), 'local change');
-    assert.equal(fs.readFileSync(profile, 'utf8'), 'latte playwright ' + pin + '\n');
+    const demo = p.run(['--demo']);
+    assert.equal(demo.status, 0, demo.stderr);
+    const report = path.join(p.root, 'coverage/index.html');
+    fs.writeFileSync(report, 'previous report');
+    p.clear();
+    const install = p.run([]);
+    assert.equal(install.status, 0, install.stderr);
+    assert.ok(install.stdout.includes(p.app));
+    assert.doesNotMatch(p.commands(), /^git |docker .*runner|demo\/compose\.yaml/m);
+    p.clear();
+    for (const [args, env] of [[[], {}], [[], { MARKO_APP: undefined }], [['--runner=cypress'], {}]]) {
+        const result = p.run(args, coverage, env);
+        assert.equal(result.status, 1);
+        assert.ok(result.stderr.includes(p.app));
+        assert.match(result.stderr, /No managed suite.*http:\/\/127\.0\.0\.1:8123/);
+        assert.match(result.stderr, /cumulative coverage with MARKO_APP=.*\.\/bin\/report/);
+    }
+    assert.match(p.run([], coverage, { MARKO_APP: p.root }).stderr, /differs.*install\.sh/);
     assert.equal(p.commands(), '');
+    assert.equal(fs.readFileSync(report, 'utf8'), 'previous report');
+});
+
+for (const [driver, runner, other] of [['twig', 'cypress', 'playwright'], ['latte', 'playwright', 'cypress']]) {
+    test('application → explicit demo installs and reruns ' + runner, t => {
+        const p = project(t);
+        assert.equal(p.run([]).status, 0);
+        const install = p.run(['--demo', '--' + runner, '--' + driver]);
+        assert.equal(install.status, 0, install.stderr);
+        assert.equal(fs.readFileSync(p.profile, 'utf8'), 'v1 demo ' + driver + ' ' + runner + ' ' + p.pin + '\n');
+        p.clear();
+        const mismatch = p.run(['--runner=' + other], coverage);
+        assert.equal(mismatch.status, 1);
+        assert.match(mismatch.stderr, /not installed.*install\.sh --demo/);
+        assert.match(p.run([p.profile], coverage).stderr, /Unknown option.*--help/);
+        assert.equal(p.commands(), '');
+        for (const [args, env] of [[[], { MARKO_APP: undefined }], [['--runner=' + runner], {}]]) {
+            p.clear();
+            const result = p.run(args, coverage, env);
+            assert.equal(result.status, 0, result.stderr);
+            assert.match(result.stdout, new RegExp('Running ' + runner + ' on Marko Admin Panel', 'i'));
+            if (args.length) assert.match(result.stdout, /ignores MARKO_APP/);
+            assert.match(p.commands(), /\.runtime\/coverage\.[^/]+\/app \| docker .*runner npm test/);
+            assert.ok(!p.commands().includes(p.app));
+            assert.doesNotMatch(p.commands(), /git /);
+        }
+    });
+}
+
+test('failed demo and application installs preserve the last successful selection', t => {
+    const p = project(t);
+    for (const [first, second, failAt] of [[[], ['--demo'], 'runner npm test'], [['--demo'], [], 'port web 8080']]) {
+        assert.equal(p.run(first).status, 0);
+        const before = fs.readFileSync(p.profile, 'utf8');
+        assert.equal(p.run(second, './install.sh', { FAIL_AT: failAt }).status, 1);
+        assert.equal(fs.readFileSync(p.profile, 'utf8'), before);
+    }
+});
+
+test('only a failed replacement of the selected project blocks its session until reinstall', t => {
+    const p = project(t);
+    const second = path.join(p.root, 'second');
+    fs.cpSync(p.app, second, { recursive: true });
+    const install = env => p.run([], './install.sh', { MARKO_APP: second, ...env });
+    assert.equal(p.run([]).status, 0);
+    const before = fs.readFileSync(p.profile, 'utf8');
+    assert.equal(install({ FAIL_AT: 'build web report' }).status, 1);
+    assert.equal(install({ COMPOSE_PROJECT_NAME: 'other', FAIL_AT: 'port web' }).status, 1);
+    assert.match(p.run([], coverage).stderr, /No managed suite/);
+    for (const stage of ['up -d', 'port web']) {
+        assert.equal(install({ FAIL_AT: stage }).status, 1);
+        assert.equal(fs.readFileSync(p.profile, 'utf8'), before);
+        p.clear();
+        for (const command of [coverage, './bin/report']) {
+            const result = p.run([], command);
+            assert.equal(result.status, 1);
+            assert.match(result.stderr, /session unavailable.*install\.sh/);
+            assert.doesNotMatch(result.stderr, /http:|bin\/report/);
+        }
+        assert.equal(p.commands(), '');
+        assert.equal(fs.existsSync(path.join(p.root, 'coverage')), false);
+        assert.equal(p.run([]).status, 0);
+        assert.match(p.run([], coverage).stderr, /No managed suite/);
+    }
+});
+
+test('report restores the installed application and project and rejects conflicting overrides', t => {
+    const p = project(t);
+    assert.equal(p.run([], './install.sh', { COMPOSE_PROJECT_NAME: 'custom-b' }).status, 0);
+    p.clear();
+    const conflict = { COMPOSE_PROJECT_NAME: 'custom-a' };
+    assert.match(p.run([], coverage, conflict).stderr, /COMPOSE_PROJECT_NAME=custom-b \.\/bin\/report/);
+    const refused = p.run([], './bin/report', conflict);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /COMPOSE_PROJECT_NAME differs/);
+    assert.equal(p.commands(), '');
+    const report = p.run([], './bin/report', { MARKO_APP: undefined });
+    assert.equal(report.status, 0, report.stderr);
+    assert.ok(p.commands().includes(p.app + ' | docker compose'));
+    assert.match(p.commands(), /export from custom-b/);
 });

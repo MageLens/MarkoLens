@@ -30,7 +30,21 @@ if "$demo"; then
     exec ./bin/install-demo "${driver:-twig}" "${runner:-cypress}"
 fi
 if [[ -n $driver || -n $runner || -z ${MARKO_APP:-} ]]; then usage >&2; exit 2; fi
+source bin/profile.sh
+validate_application "$MARKO_APP"
+mkdir -p .runtime
 export MARKOLENS_UID="${MARKOLENS_UID:-$(id -u)}" MARKOLENS_GID="${MARKOLENS_GID:-$(id -g)}"
+project=$(resolve_project docker compose)
+export COMPOSE_PROJECT_NAME="$project"
 docker compose build web report
+# From this point even a failed command can leave a different web container.
+# Keep the previous profile, but block this project until a complete install.
+pending=".runtime/$project.installing"
+: > "$pending"
 docker compose up -d --force-recreate --wait web
-printf 'Run your tests against http://%s and export with ./bin/report\n' "$(docker compose port web 8080)"
+address=$(docker compose port web 8080)
+valid_address "$address" || { echo 'Cannot determine the application server address.' >&2; exit 1; }
+save_profile "app $project $address $MARKO_APP"
+rm -- "$pending"
+printf 'Run your tests for %s against http://%s\n' "$MARKO_APP" "$address"
+export_instructions "$MARKO_APP" "$project"

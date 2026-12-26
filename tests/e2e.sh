@@ -20,7 +20,8 @@ cleanup() {
 trap cleanup EXIT
 
 # Build from a standalone copy before even creating the fixture application.
-cp -R compose "$work/"
+mkdir "$work/compose"
+tar -C compose --exclude=.runtime --exclude=coverage --exclude=node_modules -cf - . | tar -C "$work/compose" -xf -
 "${compose[@]}" --profile report config --format json | node -e '
     const config = JSON.parse(require("node:fs").readFileSync(0));
     const assert = require("node:assert/strict");
@@ -436,6 +437,7 @@ JS
     cp -R "$work/fixture/." "$MARKO_APP/"
     cp tests/"$engine"/composer.{json,lock} "$MARKO_APP/"
     composer install --working-dir="$MARKO_APP" --no-interaction --no-plugins --no-scripts --no-progress
+    if [[ $scenario == twig ]]; then bash tests/application-session.sh "$work"; fi
 
     # Recreating the service gives the measured run a fresh storage volume.
     "${compose[@]}" -f tests/baseline.yaml up --no-build -d --force-recreate --wait --wait-timeout 60

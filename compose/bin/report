@@ -8,7 +8,26 @@ set -euo pipefail
 output=${1:-coverage}
 root=$(dirname "$0")/..
 compose=(docker compose -f "$root/compose.yaml")
-if [[ -n ${MARKO_RUNNER_CONTEXT:-} ]]; then compose+=(-f "$root/demo/compose.yaml"); fi
+if [[ -n ${MARKO_RUNNER_CONTEXT:-} ]]; then
+    compose+=(-f "$root/demo/compose.yaml")
+else
+    source "$root/bin/profile.sh"
+    mode=''
+    if [[ -f $root/.runtime/install-profile ]]; then read_profile "$root"; fi
+    if [[ $mode == app ]]; then
+        if [[ -n ${COMPOSE_PROJECT_NAME:-} && $COMPOSE_PROJECT_NAME != "$project" ]]; then
+            echo "COMPOSE_PROJECT_NAME differs from the installed project ($project)." >&2
+            export_instructions "$target" "$project" >&2
+            exit 1
+        fi
+        export MARKO_APP="$target"
+    else
+        # A manually started server can be exported without an installer profile.
+        project=$(resolve_project "${compose[@]}")
+        require_available "$root" "$project"
+    fi
+    export COMPOSE_PROJECT_NAME="$project"
+fi
 mkdir -p -- "$output"
 output=$(cd -- "$output" && pwd -P)
 stage=$(mktemp -d "$output/.markolens.XXXXXXXX")
