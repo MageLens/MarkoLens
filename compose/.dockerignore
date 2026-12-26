@@ -8,6 +8,8 @@
 !composer.lock
 !src/
 !src/*.php
+!report/
+!report/package*.json
 !javascript/
 !javascript/package*.json
 !javascript/*.cjs

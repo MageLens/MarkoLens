@@ -8,15 +8,24 @@ WORKDIR /tools
 COPY composer.json composer.lock ./
 RUN composer install --prefer-dist --no-dev --no-plugins --no-scripts --no-interaction --no-progress
 
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS core
+WORKDIR /tools
+COPY report/package*.json ./
+RUN npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+
+FROM tools AS report
+WORKDIR /opt/report
+COPY --from=core /tools/node_modules/@magelens/core/php-coverage/v1/composer.* ./
+RUN composer install --ignore-platform-req=ext-pcov --prefer-dist --no-dev --no-plugins --no-scripts --no-interaction --no-progress
+
 FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS javascript
 WORKDIR /tools
 COPY javascript/package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM ${PHP_IMAGE} AS pcov
-WORKDIR /tmp/pcov
-ADD --checksum=sha256:694c720fe44798251874e5657882b49081d2c81e502edcd8d71bb066a7536e91 https://codeload.github.com/MageLens/PCOV/tar.gz/refs/tags/v2.1.4 /tmp/pcov.tgz
-RUN tar -xzf /tmp/pcov.tgz --strip-components=1 && phpize && ./configure --enable-pcov && make -j2
+COPY --from=core /tools/node_modules/@magelens/core/php-coverage/v1/ /opt/php-coverage/
+RUN sh /opt/php-coverage/build-pcov.sh /opt/pcov
 
 # Compile the template hooks against the runtime ABI.
 FROM ${PHP_IMAGE} AS hooks
@@ -32,10 +41,12 @@ COPY --from=hooks /tmp/hooks/modules/opentelemetry.so /tmp/hooks/LICENSE ./hooks
 RUN echo 'extension=/opt/markolens/hooks/opentelemetry.so' > "$PHP_INI_DIR/conf.d/markolens-hooks.ini" \
     && php -r 'if (!function_exists("OpenTelemetry\\Instrumentation\\hook")) exit(1);'
 COPY --chmod=0644 LICENSE ./
-COPY --from=pcov /tmp/pcov/modules/pcov.so /tmp/pcov/LICENSE ./pcov/
+COPY --from=pcov /opt/pcov/pcov.so /opt/pcov/LICENSE ./pcov/
+COPY --from=pcov /opt/php-coverage/ /opt/php-coverage/
+COPY --from=report /opt/report/ /opt/report/
 RUN printf '%s\n' 'extension=/opt/markolens/pcov/pcov.so' 'pcov.enabled=1' 'pcov.directory=/app' 'pcov.large_codebase=0' > "$PHP_INI_DIR/conf.d/markolens-pcov.ini" \
-    && php -r 'if (phpversion("pcov") !== "2.1.4") exit(1);'
-# Only the separate export process loads the tools autoloader.
+    && php /opt/php-coverage/verify.php /opt/report/vendor/autoload.php
+# Keep the template library separate from the PHP report autoloader.
 COPY --from=tools /tools/ ./
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/
 COPY --from=javascript /tools/node_modules/ ./node_modules/

@@ -67,7 +67,7 @@ foreach ($digests + $inventory['php'] as $path => $digest) {
     $sources[$path] = $source;
 }
 
-$php = PhpCoverage::report($inventory['php'], $merged, $sources);
+$php = PhpCoverage::report($inventory['php'], $merged);
 
 // One JSON value per line. Keep the nested Istanbul maps out of PHP memory.
 echo json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
