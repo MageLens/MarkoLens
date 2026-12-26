@@ -5,68 +5,60 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-profile=${1:-.runtime/install-profile}
-if [[ ! -f $profile ]]; then echo 'Run ./install.sh --demo first.' >&2; exit 1; fi
-read -r driver runner revision < "$profile"
-case "$driver" in twig|latte) ;; *) echo 'Unknown demo driver' >&2; exit 2 ;; esac
-case "$runner" in cypress) suite=Cypress ;; playwright) suite=Playwright ;; *) echo 'Unknown runner' >&2; exit 2 ;; esac
-if [[ ! $revision =~ ^[0-9a-f]{40}$ || $revision != "$(cat demo/samples.commit)" ]]; then
-    echo 'The pinned tests changed. Run ./install.sh --demo again.' >&2
+
+fail() { echo "$*" >&2; exit 1; }
+
+requested=''
+for option in "$@"; do
+    case "$option" in
+        --help|-h)
+            cat <<'HELP'
+Usage: ./bin/run-coverage [--runner=cypress|playwright]
+
+Repeat the installed demo with a fresh database and write reports to coverage/.
+For an external application, print the saved URL and instructions for ./bin/report.
+Exit 1 without running tests or changing reports when no suite is installed.
+
+  --runner=cypress|playwright  Assert the installed demo runner
+  --help, -h                   Show this help
+
+Select a demo with ./install.sh --demo. Demos start services automatically.
+Start your application with MARKO_APP=/absolute/project ./install.sh.
+HELP
+            exit 0 ;;
+        --runner=cypress|--runner=playwright)
+            [[ -z $requested || $requested == "${option#*=}" ]] || fail 'Conflicting runners. Use --help.'
+            requested=${option#*=} ;;
+        --start) fail 'Unsupported option: --start. Demos start automatically. Use ./install.sh to start your application or --help for options.' ;;
+        *) fail "Unknown option: $option. Use --help for available options." ;;
+    esac
+done
+
+source bin/profile.sh
+profile=.runtime/install-profile
+reinstall='Run MARKO_APP=/absolute/project ./install.sh for your application or ./install.sh --demo for the demo.'
+[[ -f $profile ]] || fail "No installation selected. $reinstall"
+invalid="Invalid or legacy installation profile. $reinstall"
+IFS= read -r selection < "$profile" || fail "$invalid"
+# Require exactly one record, including when a second target was appended.
+printf '%s\n' "$selection" | cmp -s - "$profile" || fail "$invalid"
+
+demo='^v1 demo (twig|latte) (cypress|playwright) ([0-9a-f]{40})$'
+app='^v1 app ([^ ]+) (/.*)$'
+if [[ $selection =~ $app ]]; then
+    address=${BASH_REMATCH[1]} target=${BASH_REMATCH[2]}
+    valid_address "$address" || fail "$invalid"
+    validate_application "$target"
+    if [[ -n ${MARKO_APP:-} && ! $MARKO_APP -ef $target ]]; then
+        fail "MARKO_APP differs from the installed application ($target). Run ./install.sh to switch applications."
+    fi
+    printf 'No managed suite for %s. Run your tests against http://%s while the installed server is running.\n' "$target" "$address" >&2
+    printf 'Before stopping it, export cumulative coverage with MARKO_APP=%q ./bin/report\n' "$target" >&2
     exit 1
 fi
-
-source demo/chrome.sh
-export MARKO_RUNNER="$runner" MARKO_SUITE="$PWD/.runtime/$revision/Test/$suite"
-export MARKOLENS_UID="$(id -u)" MARKOLENS_GID="$(id -g)" MARKOLENS_PORT=0
-work=$(mktemp -d "$PWD/.runtime/coverage.XXXXXXXX")
-export MARKO_RUNNER_CONTEXT="$work/runner"
-export MARKO_APP="$work/app" COMPOSE_PROJECT_NAME="markolens-demo-$(basename "$work" | tr '[:upper:].' '[:lower:]-')"
-compose=(docker compose -f compose.yaml -f demo/compose.yaml)
-cleanup() {
-    "${compose[@]}" --profile report down --timeout 1 --volumes --rmi local || true
-    rm -rf -- "$work"
-}
-trap cleanup EXIT
-
-mkdir -p "$MARKO_APP"/{app,public,storage,database} .runtime/composer-cache
-cp -R demo/config "$MARKO_APP/"
-cp -R "$MARKO_SUITE/fixtures/example" "$MARKO_APP/app/"
-cp "$MARKO_SUITE/fixtures/public/drafts.js" "$MARKO_APP/public/"
-cp "demo/$driver"/composer.{json,lock} "$MARKO_APP/"
-docker run --rm --user "$MARKOLENS_UID:$MARKOLENS_GID" -e COMPOSER_HOME=/tmp -e COMPOSER_CACHE_DIR=/cache \
-    -v "$MARKO_APP:/app" -v "$PWD/.runtime/composer-cache:/cache" \
-    composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 \
-    install --no-interaction --no-plugins --no-scripts --no-dev --no-progress --prefer-dist
-
-# The demo uses the CLI from our Core-compatible lock, never the sample project's standalone binary.
-mkdir -p "$MARKO_RUNNER_CONTEXT/.runtime/template-package"
-cp report/package{,-lock}.json "$MARKO_RUNNER_CONTEXT/"
-docker build --target core --output "type=local,dest=$MARKO_RUNNER_CONTEXT/.runtime/core" report
-"${compose[@]}" build web report runner
-if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 90 web runner; then
-    "${compose[@]}" logs web runner >&2
-    exit 1
+[[ $selection =~ $demo ]] || fail "$invalid"
+driver=${BASH_REMATCH[1]} runner=${BASH_REMATCH[2]} revision=${BASH_REMATCH[3]}
+if [[ -n $requested && $requested != "$runner" ]]; then
+    fail "This runner is not installed. Rerun ./install.sh --demo --$driver --$requested."
 fi
-"${compose[@]}" exec -T runner node /opt/magelens/browser-smoke.cjs
-if [[ $runner == cypress ]]; then
-    "${compose[@]}" exec -T runner node /opt/magelens/regressions/run.cjs /app/database
-    args=(--browser chrome-for-testing --reporter junit --reporter-options mochaFile=/app/database/results.xml)
-else
-    args=(--reporter=list,junit --output=/tmp/test-results)
-fi
-"${compose[@]}" exec -T web php vendor/bin/marko db:migrate --generate --no-interaction
-MARKO_EDITOR_PASSWORD=$("${compose[@]}" exec -T web php -r 'echo bin2hex(random_bytes(24));')
-export MARKO_EDITOR_PASSWORD
-echo "Running $suite on Marko Admin Panel ($driver)"
-"${compose[@]}" exec -T -w /workspace/suite -e MARKO_EDITOR_PASSWORD runner \
-    npm test -- "${args[@]}" || { "${compose[@]}" logs web >&2; exit 1; }
-"${compose[@]}" exec -T web php < demo/verify.php
-./bin/report coverage
-if [[ $runner == cypress ]]; then
-    cp "$MARKO_APP/database/cypress-runner-results.json" coverage/
-else
-    rm -f coverage/cypress-runner-results.json
-fi
-cp "$MARKO_APP/vendor/marko/admin-panel-$driver/LICENSE" coverage/combined/marko-templates.LICENSE
-cp "$MARKO_APP/vendor/marko/admin-panel/LICENSE" coverage/combined/marko-admin-panel.LICENSE
-printf 'Open file://%s/coverage/index.html\n' "$PWD"
+exec bash demo/run.sh "$driver" "$runner" "$revision"

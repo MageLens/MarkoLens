@@ -5,6 +5,7 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source bin/profile.sh
 driver=$1 runner=$2
 case "$driver" in twig|latte) ;; *) exit 2 ;; esac
 case "$runner" in cypress) suite=Cypress ;; playwright) suite=Playwright ;; *) exit 2 ;; esac
@@ -27,12 +28,11 @@ target="$PWD/.runtime/$revision"
 mkdir -p "$target/Test"
 if [[ -e "$target/Test/$suite" ]]; then
     diff -qr "$work/Test/$suite" "$target/Test/$suite" || {
-        echo "Move your edited .runtime/$revision/Test/$suite aside before reinstalling, or use ./bin/run-coverage." >&2
+        echo "Move your edited .runtime/$revision/Test/$suite aside before reinstalling." >&2
         exit 1
     }
 else
     mv "$work/Test/$suite" "$target/Test/"
 fi
-printf '%s %s %s\n' "$driver" "$runner" "$revision" > "$work/profile"
-./bin/run-coverage "$work/profile"
-mv "$work/profile" .runtime/install-profile
+bash demo/run.sh "$driver" "$runner" "$revision"
+save_profile "demo $driver $runner $revision"
