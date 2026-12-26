@@ -58,8 +58,6 @@ final class JavaScript
         }
         fclose($records);
 
-        // Preserve Istanbul's numeric-key objects, including empty function and branch maps.
-        $scripts = json_decode(file_get_contents('storage/markolens/istanbul.json'), flags: JSON_THROW_ON_ERROR);
         $files = [];
         foreach ($assets as $file => $asset) {
             $sums = array_fill(0, $asset['count'], 0);
@@ -69,16 +67,7 @@ final class JavaScript
                     if ($sums[$i] > 9007199254740991) throw new RuntimeException('Invalid JavaScript count');
                 }
             }
-            $data = $scripts->{$file};
-            $index = 0;
-            foreach ([$data->s, $data->f] as $group) {
-                foreach ($group as $key => $_) $group->{$key} = $sums[$index++];
-            }
-            foreach ($data->b as $key => $branches) {
-                foreach ($branches as $n => $_) $data->b->{$key}[$n] = $sums[$index++];
-            }
-            if ($index !== $asset['count']) throw new RuntimeException('Unexpected Istanbul counter map');
-            $files[$file] = ['sha256' => $asset['sha256'], 'data' => $data];
+            $files[$file] = ['sha256' => $asset['sha256'], 'counters' => $sums];
         }
         return $files;
     }

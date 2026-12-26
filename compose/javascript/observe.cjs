@@ -4,21 +4,35 @@
 
 // Runs in the page, independent of the test runner. Send counters only, never page data.
 module.exports = function observe (file, token) {
-    const data = globalThis.__markolens__?.[file];
+    const { transport, [file]: data } = globalThis.__markolens__;
     if (!data || data.observed) return;
     data.observed = true;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
     let pending = false;
-    function flush () {
+    async function upload (body) {
+        const send = keepalive => transport.fetch('/__markolens/javascript', {
+            method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'same-origin',
+            headers: { 'X-MarkoLens': token }, body, keepalive
+        });
+        if (body.length >= 60000) return send(false);
+        try {
+            return await send(true);
+        } catch {
+            // In-flight requests share the keepalive quota. Retry the same cumulative
+            // snapshot once so even a lost response cannot cause double counting.
+            return send(false);
+        }
+    }
+    async function flush () {
         pending = false;
         const counters = [...Object.values(data.s), ...Object.values(data.f), ...Object.values(data.b).flat()];
         const body = JSON.stringify({ file, id, counters });
-        fetch('/__markolens/javascript', {
-            method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'same-origin',
-            headers: { 'X-MarkoLens': token }, body, keepalive: body.length < 60000
-        }).then(response => {
+        try {
+            const response = await upload(body);
             if (!response.ok) throw new Error('MarkoLens rejected JavaScript coverage');
-        }).catch(error => console.error('MarkoLens coverage upload failed', error));
+        } catch (error) {
+            console.error('MarkoLens coverage upload failed', error);
+        }
     }
     // Batch synchronous bursts. Cumulative snapshots may arrive out of order.
     function watch (counters) {
@@ -27,7 +41,7 @@ module.exports = function observe (file, token) {
                 target[key] = value;
                 if (!pending) {
                     pending = true;
-                    queueMicrotask(flush);
+                    transport.queueMicrotask(flush);
                 }
                 return true;
             }

@@ -10,11 +10,15 @@ License: see LICENSE in the repository root.
 
 ## PHP and JavaScript
 
-[PCOV](https://github.com/MageLens/PCOV/tree/v2.1.4) records each Marko HTTP request from boot through request handling. A PHP line counts once if any request reaches it. The startup inventory, command-line fixtures, static assets and JavaScript uploads do not add PHP hits. php-code-coverage discovers executable lines in unvisited files. Compiled views and other storage files stay outside the PHP scope.
+[PCOV](https://github.com/MageLens/PCOV/tree/v2.1.4) records each Marko HTTP request from boot through request handling. A PHP line counts once if any request reaches it. MarkoLens checks the path and hash of each PHP file in the request's coverage against the startup inventory. A mismatch invalidates the run even if you restore the file before export. The startup inventory, command-line fixtures, static assets and JavaScript uploads do not add PHP hits. php-code-coverage discovers executable lines in unvisited files. Compiled views and other storage files stay outside the PHP scope.
 
-Istanbul instruments standalone `.js` and `.mjs` files in `public/` in temporary storage. The server serves those copies at their original URLs. Unloaded files stay in the report with zero hits. Both scans skip hidden entries, symlinks, nested vendor directories, Node dependencies and common test directories. Browser spec files are excluded. Inline scripts, TypeScript, remote scripts and original sources behind compiled bundles are outside this scope.
+Istanbul instruments standalone scripts from `public/` in temporary storage. A `.js` file can be a classic script or an ES module. MarkoLens always treats `.mjs` files as modules. The server serves the instrumented copies at their original URLs. Unloaded files stay in the report with zero hits. Both scans skip hidden entries, symlinks, nested vendor directories, Node dependencies and common test directories. Browser spec files are excluded. Inline scripts, TypeScript, remote scripts and original sources behind compiled bundles are outside this scope.
 
-The browser sends counters to `/__markolens/javascript` on the same origin. Each file sends its first snapshot after evaluation and batches later changes in microtasks. The receiver checks the run token, path, counter shape and values. It takes the highest count per counter in each document, then sums independent documents. Use a fresh browser context when recreating the server. Allow same-origin requests and wait for application activity to finish before exporting. A blocked upload, integrity check, interrupted script or early browser shutdown can leave hits missing. The browser console reports failed uploads. Keep the coverage server local.
+The browser sends counters to `/__markolens/javascript` on the same origin. MarkoLens captures `fetch` and `queueMicrotask` before the first instrumented script runs so uploads bypass wrappers installed by that script or later scripts. Each file sends its first snapshot after evaluation and batches later changes in microtasks.
+
+Concurrent uploads share the browser's keepalive quota. If a keepalive fetch fails before receiving a response, MarkoLens retries the same snapshot once without keepalive. The receiver checks the run token, path, counter shape and values. It takes the highest count per counter in each document, then sums independent documents. Retries and out-of-order uploads cannot add duplicate hits.
+
+Use a fresh browser context when recreating the server. Allow same-origin requests and wait for application activity to finish before exporting. A blocked upload, integrity check, interrupted script or early browser shutdown can leave hits missing. The browser console reports failed uploads. Keep the coverage server local.
 
 ## Template engines
 
@@ -82,4 +86,4 @@ The project is mounted read-only. Compiled views, hit records and other `storage
 
 ## Report generation
 
-The PHP server sends the verified sources and hit counts to a temporary Node container with no network access. The renderer only mounts a temporary output directory. It uses [Core’s shared coverage API](https://github.com/MageLens/Core/tree/main/shared-coverage) for line states, metrics, tables, source pages and the searchable directory tree. The [report lockfile](report/package-lock.json) pins the Core version.
+The PHP server sends the verified sources and hit counts to a temporary Node container with no network access. It streams the Istanbul inventory directly to Node, where the renderer matches JavaScript counters to their source locations. The renderer only mounts a temporary output directory. It uses [Core’s shared coverage API](https://github.com/MageLens/Core/tree/main/shared-coverage) for line states, metrics, tables, source pages and the searchable directory tree. The [report lockfile](report/package-lock.json) pins the Core version.

@@ -6,7 +6,8 @@ const { readFileSync, writeFileSync } = require('node:fs');
 const core = require('@magelens/core/shared-coverage/v1');
 
 const output = process.argv[2] ?? '/output';
-const { files, php, javascript, sources } = JSON.parse(readFileSync(0, 'utf8'));
+const { coverage, istanbul } = JSON.parse(readFileSync(0, 'utf8'));
+const { files, php, javascript, sources } = coverage;
 const listing = [];
 const rows = [];
 const scripts = {};
@@ -19,6 +20,18 @@ const lineMap = file => ({
 });
 const metricCell = ({ covered, total }) => ({ metric: core.metric(covered, total) });
 const heading = label => ({ label, span: 3 });
+
+function scriptView (path, counters) {
+    const data = istanbul[path];
+    if (data?.path !== path) throw new Error('Missing Istanbul inventory for ' + path);
+    // Restore the statement, function and branch order used by the browser observer.
+    let index = 0;
+    for (const group of [data.s, data.f, ...Object.values(data.b)]) {
+        for (const key of Object.keys(group)) group[key] = counters[index++];
+    }
+    if (index !== counters.length) throw new Error('Unexpected Istanbul counter map for ' + path);
+    return core.adapters.javascript(data);
+}
 
 function counterTable (counters) {
     if (!counters?.length) return '';
@@ -72,7 +85,7 @@ function language (key, label, scope, intro) {
     const entries = [];
     const totals = { covered: 0, total: 0 };
     for (const [path, file] of Object.entries(scope)) {
-        const view = key === 'js' ? core.adapters.javascript(file.data) : lineMap(file);
+        const view = key === 'js' ? scriptView(path, file.counters) : lineMap(file);
         if (view.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
         const entry = {
             path, extension: key === 'template' ? 'html' : key, href: 'source-' + (listing.length + 1) + '.html',

@@ -395,7 +395,19 @@ TWIG
     fi
     if [[ $scenario == twig ]]; then
         echo '<?php function neverCalled(): int { return 12; }' > "$work/fixture/app/catalog/Archive.php"
-        echo 'window.addFee = cost => cost + 1;' > "$work/fixture/public/fee.js"
+        # A .js module wrapping fetch, followed by a classic script with duplicate parameters.
+        # Cap recursion so a broken observer fails the test without hanging Chromium.
+        cat > "$work/fixture/public/wrapper.js" <<'JS'
+export const original = window.fetch;
+window.fetchCalls = 0;
+window.fetch = (...args) => {
+    if (++window.fetchCalls === 5) {
+        window.fetch = original;
+    }
+    return original(...args);
+};
+JS
+        echo 'window.addFee = function (cost, cost) { return cost + 1; };' > "$work/fixture/public/fee.js"
         echo 'window.offline = true;' > "$work/fixture/public/offline.mjs"
         echo 'window.fail = true;' > "$work/fixture/public/ignored.spec.js"
     fi
@@ -468,6 +480,31 @@ TWIG
     fi
     grep -F 'Template changed during coverage' "$work/log"
     diff -ru "$work/saved" "$work/report"
+    if [[ $scenario == twig ]]; then
+        cp "$views/index.twig" "$MARKO_APP/app/catalog/resources/views/index.twig"
+        path=app/catalog/src/Controller/CatalogController.php
+        sed -i '/^        $config = /c\        return Response::html("changed");' "$MARKO_APP/$path"
+        curl -fsS "$url/" | grep -Fx changed
+        cp "$work/fixture/$path" "$MARKO_APP/$path"
+        curl -fsS "$url/" | cmp "$work/0.html" -
+        if "$report" "$work/report" >"$work/log" 2>&1; then
+            echo 'Accepted hits from a modified and restored PHP controller' >&2
+            exit 1
+        fi
+        grep -F "PHP changed during coverage: $path" "$work/log"
+        diff -ru "$work/saved" "$work/report"
+
+        # The unused trace viewer's Istanbul maps exceed PHP's 128 MB limit when decoded.
+        cp -R node_modules/playwright-core/lib/vite/traceViewer "$MARKO_APP/public/"
+        # 17,000 idle counters make each snapshot about 34 KB. The microtask triggers
+        # a second snapshot while the initial upload still holds the keepalive budget.
+        node -e '
+            console.log("queueMicrotask(() => {\n    window.ready = true;\n});");
+            console.log("function idle() {" + ("{" + "void 0;".repeat(100) + "}").repeat(170) + "}");
+        ' > "$MARKO_APP/public/burst.js"
+        "${compose[@]}" up -d --force-recreate --timeout 1 --wait --wait-timeout 60
+        node tests/bundles.mjs "http://$("${compose[@]}" port web 8080)" "$report" "$work/bundles"
+    fi
     "${compose[@]}" down --volumes --timeout 1
     # Export into the same directory next time. Latte has fewer files than Twig.
     rm -rf "$MARKO_APP" "$work/saved" "$work/fixture"

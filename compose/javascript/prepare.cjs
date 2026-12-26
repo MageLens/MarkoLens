@@ -4,7 +4,8 @@
 
 const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
-const { createInstrumenter } = require('istanbul-lib-instrument');
+const { template, transformSync, types } = require('@babel/core');
+const { defaultOpts, programVisitor } = require('istanbul-lib-instrument');
 const observe = require('./observe.cjs');
 
 const dir = 'storage/markolens';
@@ -13,6 +14,14 @@ const digest = text => createHash('sha256').update(text).digest('hex');
 const php = {};
 const assets = {};
 const scripts = {};
+
+// All scripts in a page share the functions captured before the first one can wrap them.
+const captureTransport = template.statement(`
+    (globalThis.__markolens__ ??= {}).transport ??= {
+        fetch: globalThis.fetch.bind(globalThis),
+        queueMicrotask: globalThis.queueMicrotask.bind(globalThis)
+    };
+`);
 
 function visit (root, accept) {
     for (const entry of fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -31,19 +40,30 @@ function scan (root, accept) {
 function instrument (file) {
     if (!/\.m?js$/.test(file)) return;
     const source = fs.readFileSync(file, 'utf8');
-    const tool = createInstrumenter({
-        esModules: true, preserveComments: true, compact: false,
+    const visitor = programVisitor(types, file, {
         coverageVariable: '__markolens__', coverageGlobalScope: 'globalThis', coverageGlobalScopeFunc: false
     });
-    const code = tool.instrumentSync(source, file);
-    const data = tool.lastFileCoverage();
+    let data;
+    const program = {
+        enter: visitor.enter,
+        exit (path) {
+            data = visitor.exit(path)?.fileCoverage;
+            // Insert after directives such as "use strict", outside Istanbul's probes.
+            path.node.body.unshift(captureTransport());
+        }
+    };
+    const { code } = transformSync(source, {
+        filename: file, configFile: false, babelrc: false, compact: false,
+        sourceType: file.endsWith('.mjs') ? 'module' : 'unambiguous',
+        parserOpts: { plugins: defaultOpts.parserPlugins },
+        plugins: [{ visitor: { Program: program } }]
+    });
     if (!data || data.path !== file) throw new Error('Cannot instrument ' + file);
     const id = digest(file);
     const count = Object.keys(data.s).length + Object.keys(data.f).length + Object.values(data.b).flat().length;
     assets[file] = { id, count, sha256: digest(source) };
     scripts[file] = data;
     const observer = '(' + observe + ')(' + [file, token].map(value => JSON.stringify(value)).join(',') + ');';
-    // Keep directives, including "use strict", at the beginning of each program.
     fs.writeFileSync(dir + '/' + id + '.js', code + '\n;' + observer + '\n');
 }
 

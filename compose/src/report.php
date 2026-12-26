@@ -32,6 +32,7 @@ while (($record = fgets($records)) !== false) {
     $request = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
     foreach ($request['php'] as $path => $lines) {
         if (!isset($inventory['php'][$path])) throw new RuntimeException("Unexpected PHP hit: $path");
+        if ($lines === null) throw new RuntimeException("PHP changed during coverage: $path. Recreate the container.");
         foreach ($lines as $line => $hit) {
             if (!in_array($hit, [-1, 1], true)) throw new RuntimeException("Invalid PHP hit: $path:$line");
             $merged[$path][$line] = max($merged[$path][$line] ?? -1, $hit);
@@ -68,5 +69,8 @@ foreach ($digests + $inventory['php'] as $path => $digest) {
 
 $php = PhpCoverage::report($inventory['php'], $merged, $sources);
 
-// Give the offline renderer the exact sources we verified, without mounting the application there.
-echo json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+// Stream the Istanbul maps straight to Node. Decoding the nested locations in PHP can exhaust memory.
+echo '{"coverage":', json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+echo ',"istanbul":';
+if (readfile("$dir/istanbul.json") === false) throw new RuntimeException('Cannot read Istanbul inventory');
+echo '}';
