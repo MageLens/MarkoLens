@@ -2,8 +2,34 @@
 // SPDX-License-Identifier: Elastic-2.0
 // License: see LICENSE in the repository root.
 
+// Capture once per page, before application code can wrap these methods.
+exports.capture = function capture (root, hoistedFetch) {
+    let fetch = root.fetch;
+    if (hoistedFetch && root.WorkerGlobalScope) {
+        fetch = root.WorkerGlobalScope.prototype.fetch;
+    } else if (hoistedFetch) {
+        // A classic function declaration replaces window.fetch before the first
+        // statement. Borrow a clean fetch and bind it to the original page.
+        const frame = root.document.createElement('iframe');
+        frame.hidden = true;
+        root.document.documentElement.appendChild(frame);
+        try {
+            fetch = frame.contentWindow.fetch;
+        } finally {
+            frame.remove();
+        }
+    }
+    return {
+        fetch: fetch.bind(root),
+        queueMicrotask: root.queueMicrotask.bind(root),
+        stringify: root.JSON.stringify,
+        values: root.Object.values
+    };
+};
+
 // Runs in the page, independent of the test runner. Send counters only, never page data.
-module.exports = function observe (file, token) {
+exports.observe = function observe (file, token) {
+    const { Array, crypto, Uint8Array, Object, Proxy, Error, console } = globalThis;
     const { transport, [file]: data } = globalThis.__markolens__;
     if (!data || data.observed) return;
     data.observed = true;
@@ -25,8 +51,8 @@ module.exports = function observe (file, token) {
     }
     async function flush () {
         pending = false;
-        const counters = [...Object.values(data.s), ...Object.values(data.f), ...Object.values(data.b).flat()];
-        const body = JSON.stringify({ file, id, counters });
+        const counters = [...transport.values(data.s), ...transport.values(data.f), ...transport.values(data.b).flat()];
+        const body = transport.stringify({ file, id, counters });
         try {
             const response = await upload(body);
             if (!response.ok) throw new Error('MarkoLens rejected JavaScript coverage');

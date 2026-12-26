@@ -395,9 +395,17 @@ TWIG
     fi
     if [[ $scenario == twig ]]; then
         echo '<?php function neverCalled(): int { return 12; }' > "$work/fixture/app/catalog/Archive.php"
-        # A .js module wrapping fetch, followed by a classic script with duplicate parameters.
+        cat > "$work/fixture/public/hoist.js" <<'JS'
+window.hoistedCalls = 0;
+function fetch(...args) {
+    window.hoistedCalls++;
+    return window.browserFetch(...args);
+}
+JS
+        # A module can shadow browser globals and wrap both fetch and JSON.stringify.
         # Cap recursion so a broken observer fails the test without hanging Chromium.
         cat > "$work/fixture/public/wrapper.js" <<'JS'
+export const crypto = null;
 export const original = window.fetch;
 window.fetchCalls = 0;
 window.fetch = (...args) => {
@@ -405,6 +413,14 @@ window.fetch = (...args) => {
         window.fetch = original;
     }
     return original(...args);
+};
+const stringify = JSON.stringify;
+window.stringifyCalls = 0;
+JSON.stringify = (...args) => {
+    if (++window.stringifyCalls === 5) {
+        JSON.stringify = stringify;
+    }
+    return stringify(...args);
 };
 JS
         echo 'window.addFee = function (cost, cost) { return cost + 1; };' > "$work/fixture/public/fee.js"

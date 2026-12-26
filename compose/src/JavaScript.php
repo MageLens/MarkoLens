@@ -44,31 +44,60 @@ final class JavaScript
     /** Merge cumulative counter snapshots once per document, then add independent documents. */
     public static function report(array $assets): array
     {
-        $pages = [];
         $records = fopen(self::LOG, 'r');
         if (!flock($records, LOCK_SH)) throw new RuntimeException('Cannot lock JavaScript hits');
+        try {
+            $pages = self::snapshotOffsets($records, $assets);
+            $files = [];
+            foreach ($assets as $file => $asset) {
+                $sums = array_fill(0, $asset['count'], 0);
+                foreach ($pages[$file] ?? [] as $offsets) {
+                    foreach (self::maxima($records, $offsets) as $i => $value) {
+                        $sums[$i] += $value;
+                        if ($sums[$i] > 9007199254740991) throw new RuntimeException('Invalid JavaScript count');
+                    }
+                }
+                $files[$file] = ['sha256' => $asset['sha256'], 'counters' => $sums];
+            }
+            return $files;
+        } finally {
+            fclose($records);
+        }
+    }
+
+    // Interleaved documents can have thousands of counters each. Retain only
+    // byte offsets between passes, under the same shared lock.
+    private static function snapshotOffsets($records, array $assets): array
+    {
+        $pages = [];
+        $offset = 0;
         while (($record = fgets($records)) !== false) {
             [$file, $id, $values] = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
             if (!isset($assets[$file]) || count($values) !== $assets[$file]['count']) {
                 throw new RuntimeException('Unexpected JavaScript snapshot');
             }
-            foreach ($values as $i => $value) {
-                $pages[$file][$id][$i] = max($pages[$file][$id][$i] ?? 0, $value);
-            }
+            $pages[$file][$id][] = $offset;
+            $offset += strlen($record);
         }
-        fclose($records);
+        return $pages;
+    }
 
-        $files = [];
-        foreach ($assets as $file => $asset) {
-            $sums = array_fill(0, $asset['count'], 0);
-            foreach ($pages[$file] ?? [] as $counters) {
-                foreach ($counters as $i => $value) {
-                    $sums[$i] += $value;
-                    if ($sums[$i] > 9007199254740991) throw new RuntimeException('Invalid JavaScript count');
-                }
+    private static function maxima($records, array $offsets): array
+    {
+        $maxima = [];
+        foreach ($offsets as $offset) {
+            if (fseek($records, $offset) !== 0 || ($record = fgets($records)) === false) {
+                throw new RuntimeException('Cannot read JavaScript snapshot');
             }
-            $files[$file] = ['sha256' => $asset['sha256'], 'counters' => $sums];
+            [, , $values] = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
+            if (!$maxima) {
+                $maxima = $values;
+                continue;
+            }
+            foreach ($values as $i => $value) {
+                $maxima[$i] = max($maxima[$i], $value);
+            }
         }
-        return $files;
+        return $maxima;
     }
 }

@@ -14,9 +14,11 @@ License: see LICENSE in the repository root.
 
 Istanbul instruments standalone scripts from `public/` in temporary storage. A `.js` file can be a classic script or an ES module. MarkoLens always treats `.mjs` files as modules. The server serves the instrumented copies at their original URLs. Unloaded files stay in the report with zero hits. Both scans skip hidden entries, symlinks, nested vendor directories, Node dependencies and common test directories. Browser spec files are excluded. Inline scripts, TypeScript, remote scripts and original sources behind compiled bundles are outside this scope.
 
-The browser sends counters to `/__markolens/javascript` on the same origin. MarkoLens captures `fetch` and `queueMicrotask` before the first instrumented script runs so uploads bypass wrappers installed by that script or later scripts. Each file sends its first snapshot after evaluation and batches later changes in microtasks.
+The browser sends counters to `/__markolens/javascript` on the same origin. MarkoLens captures the upload and serialization functions before the first instrumented script runs. A classic script can replace `window.fetch` through a hoisted function declaration before its first statement. In that case MarkoLens borrows `fetch` from a temporary blank iframe, removes the frame immediately and sends requests from the original page. Module bindings such as `crypto` stay separate from the browser APIs used by the observer.
 
-Concurrent uploads share the browser's keepalive quota. If a keepalive fetch fails before receiving a response, MarkoLens retries the same snapshot once without keepalive. The receiver checks the run token, path, counter shape and values. It takes the highest count per counter in each document, then sums independent documents. Retries and out-of-order uploads cannot add duplicate hits.
+Each file sends its first snapshot after evaluation and batches later changes in microtasks. Concurrent uploads share the browser's keepalive quota. If a keepalive fetch fails before receiving a response, MarkoLens retries the same snapshot once without keepalive. The receiver checks the run token, path, counter shape and values.
+
+At export, MarkoLens indexes each snapshot's location in the log by file and document. It reads one document's snapshots at a time and adds the highest value of each counter to the file total. Retries and out-of-order uploads cannot add duplicate hits.
 
 Use a fresh browser context when recreating the server. Allow same-origin requests and wait for application activity to finish before exporting. A blocked upload, integrity check, interrupted script or early browser shutdown can leave hits missing. The browser console reports failed uploads. Keep the coverage server local.
 

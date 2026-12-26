@@ -163,11 +163,21 @@ try {
         if (scenario === 'twig') {
             const endpoint = url + '/__markolens/javascript';
             const accepted = () => page.waitForResponse(r => r.url() === endpoint && r.status() === 204);
-            await Promise.all([accepted(), page.addScriptTag({ type: 'module', url: url + '/wrapper.js' })]);
+            if (offset === 0) {
+                await page.evaluate(() => { window.browserFetch = window.fetch; });
+                await Promise.all([accepted(), page.addScriptTag({ url: url + '/hoist.js' })]);
+                assert.equal(await page.evaluate(() => window.hoistedCalls), 0, 'Upload ran a hoisted fetch');
+                await page.evaluate(() => { window.fetch = window.browserFetch; });
+            }
+            const [, binding] = await Promise.all([accepted(), page.evaluate(async () => (await import('/wrapper.js')).crypto)]);
+            assert.equal(binding, null);
             const [initial] = await Promise.all([accepted(), page.addScriptTag({ url: url + '/fee.js?version=1' })]);
             const [, cost] = await Promise.all([accepted(), page.evaluate(() => window.addFee(0, 5))]);
             assert.equal(cost, 6);
             assert.equal(await page.evaluate(() => window.fetchCalls), 0, 'Coverage uploads ran the fetch wrapper');
+            assert.equal(await page.evaluate(() => window.stringifyCalls), 0, 'Coverage uploads ran the JSON wrapper');
+            await Promise.all([accepted(), page.evaluate(() => JSON.stringify([1]))]);
+            assert.equal(await page.evaluate(() => window.stringifyCalls), 1, 'Expected only the application serialization');
             await Promise.all([accepted(), page.evaluate(() => fetch('/catalog.css').then(r => r.text()))]);
             assert.equal(await page.evaluate(() => window.fetchCalls), 1, 'Expected only the application fetch');
             const request = initial.request();
@@ -303,9 +313,10 @@ try {
     assert.ok(Object.keys(php.files).every(name => name.startsWith('app/') || name.startsWith('modules/')));
     if (scenario === 'twig') {
         assert.deepEqual(php.files['app/catalog/Archive.php'].lines, { 1: 0 });
-        assert.deepEqual(Object.keys(javascript.files).sort(), ['public/fee.js', 'public/offline.mjs', 'public/wrapper.js']);
-        assert.deepEqual(javascript.totals, { covered: 7, total: 9 });
-        assert.deepEqual(javascript.files['public/wrapper.js'].metrics.Branches, { covered: 1, total: 2 });
+        assert.deepEqual(Object.keys(javascript.files).sort(), ['public/fee.js', 'public/hoist.js', 'public/offline.mjs', 'public/wrapper.js']);
+        assert.deepEqual(javascript.totals, { covered: 14, total: 19 });
+        assert.deepEqual(javascript.files['public/hoist.js'].lines, { 1: 1, 3: 0, 4: 0 });
+        assert.deepEqual(javascript.files['public/wrapper.js'].metrics.Branches, { covered: 2, total: 4 });
         assert.deepEqual(javascript.files['public/offline.mjs'].lines, { 1: 0 });
         assert.deepEqual(javascript.files['public/fee.js'].lines, { 1: 2 * queries.length });
     } else {

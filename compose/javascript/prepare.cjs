@@ -6,7 +6,7 @@ const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const { template, transformSync, types } = require('@babel/core');
 const { defaultOpts, programVisitor } = require('istanbul-lib-instrument');
-const observe = require('./observe.cjs');
+const { capture, observe } = require('./observe.cjs');
 
 const dir = 'storage/markolens';
 const token = randomBytes(24).toString('hex');
@@ -15,12 +15,8 @@ const php = {};
 const assets = {};
 const scripts = {};
 
-// All scripts in a page share the functions captured before the first one can wrap them.
 const captureTransport = template.statement(`
-    (globalThis.__markolens__ ??= {}).transport ??= {
-        fetch: globalThis.fetch.bind(globalThis),
-        queueMicrotask: globalThis.queueMicrotask.bind(globalThis)
-    };
+    (globalThis.__markolens__ ??= {}).transport ??= (${capture})(globalThis, %%hoisted%%);
 `);
 
 function visit (root, accept) {
@@ -49,7 +45,10 @@ function instrument (file) {
         exit (path) {
             data = visitor.exit(path)?.fileCoverage;
             // Insert after directives such as "use strict", outside Istanbul's probes.
-            path.node.body.unshift(captureTransport());
+            const hoisted = path.node.sourceType === 'script' && path.node.body.some(
+                node => types.isFunctionDeclaration(node) && node.id.name === 'fetch'
+            );
+            path.node.body.unshift(captureTransport({ hoisted: types.booleanLiteral(hoisted) }));
         }
     };
     const { code } = transformSync(source, {
