@@ -25,7 +25,11 @@ final class PhpCoverage
         $files = [];
         foreach (\pcov\collect(\pcov\inclusive, $scope) as $path => $lines) {
             $file = substr($path, strlen($root));
-            if (isset($inventory[$file])) $files[$file] = $lines;
+            if (!isset($inventory[$file])) continue;
+            // Persist a mismatch in this request's log even if the source is restored before export.
+            $files[$file] = Coverage::projectPath($path) === $file && hash_file('sha256', $path) === $inventory[$file]
+                ? $lines
+                : null;
         }
         return $files;
     }

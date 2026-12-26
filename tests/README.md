@@ -20,7 +20,9 @@ npm test
 
 The test builds a standalone copy of `compose/` before creating a temporary application. It runs both locked Marko 0.18 drivers with their default and custom template suffixes. Each run first serves the application through its own `public/index.php` without coverage. On Linux the test installs Chrome for Testing through Core using the same pin as the demo. Other hosts use Playwright Chromium. The browser then checks that the fresh and cached responses under coverage match that HTML exactly.
 
-See the [integration scenarios](scenarios.md) for what each fixture checks. The Twig fixture also verifies zero-hit PHP and JavaScript files, counter uploads and recovery when source files change.
+See the [integration scenarios](scenarios.md) for what each fixture checks. The Twig fixture checks that uploads bypass a hoisted `fetch` function and application wrappers around `fetch` and `JSON.stringify`. It also imports a module with a local `crypto` binding and verifies that executing modified PHP invalidates the run even after the file is restored.
+
+A fresh server then instruments Playwright's trace viewer without loading it in the browser. The [bundle test](bundles.mjs) sends two overlapping 34 KB snapshots from a separate script, simulates 259 more documents and replays the original snapshots. It checks that each document contributes its hits once and the unused bundles stay uncovered.
 
 ## Demo reports in CI
 

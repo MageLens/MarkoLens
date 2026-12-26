@@ -32,6 +32,7 @@ while (($record = fgets($records)) !== false) {
     $request = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
     foreach ($request['php'] as $path => $lines) {
         if (!isset($inventory['php'][$path])) throw new RuntimeException("Unexpected PHP hit: $path");
+        if ($lines === null) throw new RuntimeException("PHP changed during coverage: $path. Recreate the container.");
         foreach ($lines as $line => $hit) {
             if (!in_array($hit, [-1, 1], true)) throw new RuntimeException("Invalid PHP hit: $path:$line");
             $merged[$path][$line] = max($merged[$path][$line] ?? -1, $hit);
@@ -54,7 +55,7 @@ if (!$requests) {
     throw new RuntimeException('No HTTP requests recorded. Visit the application first.');
 }
 
-$javascript = JavaScript::report($inventory);
+$javascript = $inventory['assets'];
 $sources = [];
 $digests = array_map(static fn(array $file) => $file['sha256'], $files + $javascript);
 foreach ($digests + $inventory['php'] as $path => $digest) {
@@ -68,5 +69,21 @@ foreach ($digests + $inventory['php'] as $path => $digest) {
 
 $php = PhpCoverage::report($inventory['php'], $merged, $sources);
 
-// Give the offline renderer the exact sources we verified, without mounting the application there.
-echo json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+// One JSON value per line. Keep the nested Istanbul maps out of PHP memory.
+echo json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
+$baseline = fopen("$dir/istanbul.json", 'r');
+$hash = hash_init('sha256');
+while (!feof($baseline)) {
+    $chunk = fread($baseline, 65536);
+    if ($chunk === false) throw new RuntimeException('Cannot read Istanbul inventory');
+    hash_update($hash, $chunk);
+    echo $chunk;
+}
+fclose($baseline);
+if (hash_final($hash) !== $inventory['baselineHash']) {
+    throw new RuntimeException('JavaScript baseline changed during coverage. Recreate the container.');
+}
+echo "\n";
+foreach (JavaScript::snapshots($javascript) as $snapshot) {
+    echo json_encode($snapshot, JSON_THROW_ON_ERROR), "\n";
+}

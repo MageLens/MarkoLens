@@ -41,38 +41,56 @@ final class JavaScript
         http_response_code(204);
     }
 
-    /** Only the highest value per document and counter contributes to the offline merge. */
-    public static function report(array $inventory): array
+    /** Yield one independent set of counters per file and document. */
+    public static function snapshots(array $assets): \Generator
     {
-        $assets = $inventory['assets'];
-        $pages = [];
         $records = fopen(self::LOG, 'r');
         if (!flock($records, LOCK_SH)) throw new RuntimeException('Cannot lock JavaScript hits');
+        try {
+            $pages = self::snapshotOffsets($records, $assets);
+            foreach ($pages as $file => $documents) {
+                foreach ($documents as $offsets) {
+                    yield [$file, self::maxima($records, $offsets)];
+                }
+            }
+        } finally {
+            fclose($records);
+        }
+    }
+
+    // Interleaved documents can have thousands of counters each. Retain only
+    // byte offsets between passes, under the same shared lock.
+    private static function snapshotOffsets($records, array $assets): array
+    {
+        $pages = [];
+        $offset = 0;
         while (($record = fgets($records)) !== false) {
             [$file, $id, $values] = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
             if (!isset($assets[$file]) || count($values) !== $assets[$file]['count']) {
                 throw new RuntimeException('Unexpected JavaScript snapshot');
             }
+            $pages[$file][$id][] = $offset;
+            $offset += strlen($record);
+        }
+        return $pages;
+    }
+
+    private static function maxima($records, array $offsets): array
+    {
+        $maxima = [];
+        foreach ($offsets as $offset) {
+            if (fseek($records, $offset) !== 0 || ($record = fgets($records)) === false) {
+                throw new RuntimeException('Cannot read JavaScript snapshot');
+            }
+            [, , $values] = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
+            if (!$maxima) {
+                $maxima = $values;
+                continue;
+            }
             foreach ($values as $i => $value) {
-                $pages[$file][$id][$i] = max($pages[$file][$id][$i] ?? 0, $value);
+                $maxima[$i] = max($maxima[$i], $value);
             }
         }
-        fclose($records);
-
-        $baseline = file_get_contents('storage/markolens/istanbul.json');
-        if (hash('sha256', $baseline) !== $inventory['baselineHash']) {
-            throw new RuntimeException('JavaScript baseline changed during coverage. Recreate the container.');
-        }
-        // Keep numeric-key objects intact, including empty function and branch maps.
-        $scripts = json_decode($baseline, flags: JSON_THROW_ON_ERROR);
-        $files = [];
-        foreach ($assets as $file => $asset) {
-            $files[$file] = [
-                'sha256' => $asset['sha256'],
-                'baseline' => $scripts->{$file},
-                'pages' => array_values($pages[$file] ?? []),
-            ];
-        }
-        return $files;
+        return $maxima;
     }
 }
