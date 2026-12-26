@@ -27,9 +27,11 @@ Run `./bin/run-coverage` to repeat the selected demo with your local tests and a
 
 ## Switch targets
 
-The last successful installation selects the target in `.runtime/install-profile`. Installing your application replaces the demo selection. An explicit `./install.sh --demo` selects the demo again, even with `MARKO_APP` exported. A failed installation leaves the saved selection unchanged. Save a copy of `coverage/` before switching if you want to compare reports.
+The last successful installation selects the target in `.runtime/install-profile`. Installing your application replaces the demo selection. An explicit `./install.sh --demo` selects the demo again, even with `MARKO_APP` exported. Save a copy of `coverage/` before switching if you want to compare reports.
 
-Older profiles only recorded demo settings, so they cannot identify the last installed target. Run the application or demo installer again to make the selection explicit. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
+A failed installation keeps the previous selection. Once Compose starts replacing the web container, the same URL can serve a different application. If installation fails at that point, `./bin/run-coverage` and `./bin/report` block that project's session until you successfully rerun `./install.sh` with the intended application and Compose project.
+
+If an older profile lacks the target or application project name, rerun the installer to make the selection explicit. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
 
 ## Start the coverage server
 
@@ -40,11 +42,11 @@ export MARKO_APP=/absolute/path/to/your/marko-project
 ./install.sh
 ```
 
-Point your browser tests at the printed URL. For a fixed port, set `MARKOLENS_PORT` before starting. Only `--demo` downloads sample tests.
+Point your browser tests at the printed URL. For a fixed port, set `MARKOLENS_PORT` before starting. Set `COMPOSE_PROJECT_NAME` to run a separate Compose project. The installer saves the name Compose resolves, including defaults from `.env` or the checkout directory.
 
 For an application, `./bin/run-coverage` prints the selected project, its last installed URL and export instructions. It exits with status 1 because there is no managed suite. It leaves services and reports untouched. Coverage accumulates across requests for the lifetime of the server. MarkoLens cannot determine whether your external tests passed.
 
-After the tests finish, export the results before stopping the container.
+After the tests finish, export the results before stopping the container. `./bin/report` restores the saved application and Compose project and rejects conflicting shell overrides. In another shell, use the printed export command with both variables. Keep the same variables set for `docker compose down`.
 
 ```sh
 ./bin/report

@@ -35,29 +35,12 @@ HELP
 done
 
 source bin/profile.sh
-profile=.runtime/install-profile
-reinstall='Run MARKO_APP=/absolute/project ./install.sh for your application or ./install.sh --demo for the demo.'
-[[ -f $profile ]] || fail "No installation selected. $reinstall"
-invalid="Invalid or legacy installation profile. $reinstall"
-IFS= read -r selection < "$profile" || fail "$invalid"
-# Require exactly one record, including when a second target was appended.
-printf '%s\n' "$selection" | cmp -s - "$profile" || fail "$invalid"
-
-demo='^v1 demo (twig|latte) (cypress|playwright) ([0-9a-f]{40})$'
-app='^v1 app ([^ ]+) (/.*)$'
-if [[ $selection =~ $app ]]; then
-    address=${BASH_REMATCH[1]} target=${BASH_REMATCH[2]}
-    valid_address "$address" || fail "$invalid"
-    validate_application "$target"
-    if [[ -n ${MARKO_APP:-} && ! $MARKO_APP -ef $target ]]; then
-        fail "MARKO_APP differs from the installed application ($target). Run ./install.sh to switch applications."
-    fi
+read_profile .
+if [[ $mode == app ]]; then
     printf 'No managed suite for %s. Run your tests against http://%s while the installed server is running.\n' "$target" "$address" >&2
-    printf 'Before stopping it, export cumulative coverage with MARKO_APP=%q ./bin/report\n' "$target" >&2
+    export_instructions "$target" "$project" >&2
     exit 1
 fi
-[[ $selection =~ $demo ]] || fail "$invalid"
-driver=${BASH_REMATCH[1]} runner=${BASH_REMATCH[2]} revision=${BASH_REMATCH[3]}
 if [[ -n $requested && $requested != "$runner" ]]; then
     fail "This runner is not installed. Rerun ./install.sh --demo --$driver --$requested."
 fi

@@ -42,7 +42,9 @@ set -eu
 echo "$MARKO_APP | docker $*" >> "$LOG"
 if [[ -n \${FAIL_AT:-} && $* == *"$FAIL_AT"* ]]; then exit 1; fi
 case "$*" in
+    *'config --environment') echo "COMPOSE_PROJECT_NAME=\${COMPOSE_PROJECT_NAME:-default-project}" ;;
     'compose port web 8080') echo 127.0.0.1:8123 ;;
+    *'exec -T web php /opt/markolens/report.php') echo "export from $COMPOSE_PROJECT_NAME" >> "$LOG" ;;
     'run '*)
         mkdir -p "$MARKO_APP"/vendor/marko/admin-panel{,-twig,-latte}
         touch "$MARKO_APP"/vendor/marko/admin-panel{,-twig,-latte}/LICENSE
@@ -105,8 +107,9 @@ test('ordinary installation never downloads samples or builds a browser', t => {
     const p = project(t);
     const result = p.run([]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(p.commands(), ['build web report', 'up -d --force-recreate --wait web', 'port web 8080']
+    assert.equal(p.commands(), ['config --environment', 'build web report', 'up -d --force-recreate --wait web', 'port web 8080']
         .map(command => p.app + ' | docker compose ' + command + '\n').join(''));
+    assert.match(result.stdout, /COMPOSE_PROJECT_NAME=default-project \.\/bin\/report/);
 });
 
 test('reject ambiguous choices and non-demo flags before any downloads', t => {
@@ -170,7 +173,8 @@ test('reject invalid targets, legacy or malformed selections and stale pins befo
     const demo = 'twig cypress ' + p.pin;
     for (const record of ['', demo, 'v1 demo ' + demo + ' extra', 'v1 demo ' + demo + '\nv1 app',
         'v1 demo latte unknown ' + p.pin, 'v1 demo unknown cypress ' + p.pin, 'v1 demo twig cypress ' + '0'.repeat(40),
-        'v1 app 127.0.0.1:8123 relative', 'v1 app 127.0.0.1:8123 /missing', 'v1 app 127.0.0.1:99999 ' + p.app,
+        'v1 app 127.0.0.1:8123 ' + p.app, 'v1 app ../invalid 127.0.0.1:8123 ' + p.app,
+        'v1 app server 127.0.0.1:8123 relative', 'v1 app server 127.0.0.1:8123 /missing', 'v1 app server 127.0.0.1:99999 ' + p.app,
         'v1 demo ' + demo]) {
         fs.writeFileSync(p.profile, record + '\n');
         const result = p.run([], coverage);
@@ -240,4 +244,47 @@ test('failed demo and application installs preserve the last successful selectio
         assert.equal(p.run(second, './install.sh', { FAIL_AT: failAt }).status, 1);
         assert.equal(fs.readFileSync(p.profile, 'utf8'), before);
     }
+});
+
+test('only a failed replacement of the selected project blocks its session until reinstall', t => {
+    const p = project(t);
+    const second = path.join(p.root, 'second');
+    fs.cpSync(p.app, second, { recursive: true });
+    const install = env => p.run([], './install.sh', { MARKO_APP: second, ...env });
+    assert.equal(p.run([]).status, 0);
+    const before = fs.readFileSync(p.profile, 'utf8');
+    assert.equal(install({ FAIL_AT: 'build web report' }).status, 1);
+    assert.equal(install({ COMPOSE_PROJECT_NAME: 'other', FAIL_AT: 'port web' }).status, 1);
+    assert.match(p.run([], coverage).stderr, /No managed suite/);
+    for (const stage of ['up -d', 'port web']) {
+        assert.equal(install({ FAIL_AT: stage }).status, 1);
+        assert.equal(fs.readFileSync(p.profile, 'utf8'), before);
+        p.clear();
+        for (const command of [coverage, './bin/report']) {
+            const result = p.run([], command);
+            assert.equal(result.status, 1);
+            assert.match(result.stderr, /session unavailable.*install\.sh/);
+            assert.doesNotMatch(result.stderr, /http:|bin\/report/);
+        }
+        assert.equal(p.commands(), '');
+        assert.equal(fs.existsSync(path.join(p.root, 'coverage')), false);
+        assert.equal(p.run([]).status, 0);
+        assert.match(p.run([], coverage).stderr, /No managed suite/);
+    }
+});
+
+test('report restores the installed application and project and rejects conflicting overrides', t => {
+    const p = project(t);
+    assert.equal(p.run([], './install.sh', { COMPOSE_PROJECT_NAME: 'custom-b' }).status, 0);
+    p.clear();
+    const conflict = { COMPOSE_PROJECT_NAME: 'custom-a' };
+    assert.match(p.run([], coverage, conflict).stderr, /COMPOSE_PROJECT_NAME=custom-b \.\/bin\/report/);
+    const refused = p.run([], './bin/report', conflict);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /COMPOSE_PROJECT_NAME differs/);
+    assert.equal(p.commands(), '');
+    const report = p.run([], './bin/report', { MARKO_APP: undefined });
+    assert.equal(report.status, 0, report.stderr);
+    assert.ok(p.commands().includes(p.app + ' | docker compose'));
+    assert.match(p.commands(), /export from custom-b/);
 });
