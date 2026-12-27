@@ -8,7 +8,7 @@ License: see LICENSE in the repository root.
 
 You can copy this directory on its own. Run the following commands from the directory containing `compose.yaml`.
 
-Use Docker Compose v2, Bash, curl, OpenSSL and tar. The first checkout ownership check downloads the pinned MageLens Core archive. Later checks verify and reuse the copy in `${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core`. Help works offline without an installation.
+Use Docker Compose v2.24.4 or newer, Bash, curl, OpenSSL and tar. The first checkout ownership check downloads the pinned MageLens Core archive. Later checks verify and reuse the copy in `${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core`. Help works offline without an installation.
 
 ## Run the demo
 
@@ -35,7 +35,7 @@ Run one installation, coverage run or export at a time per checkout. They share 
 
 A failed installation keeps the previous selection. Once Compose starts replacing the web container, the same URL can serve a different application. If installation fails at that point, `./bin/run-coverage` and `./bin/report` block that project's session until you successfully rerun `./install.sh` with the intended application and Compose project.
 
-If an older profile lacks the target or application project name, rerun the installer to make the selection explicit. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
+After upgrading, rerun the installer with the intended application or demo to save the new profile. An empty demo suite exits 3 before web startup and keeps the last report. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
 
 ## Start the coverage server
 
@@ -66,6 +66,8 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 ## PHP and JavaScript coverage
 
 PHP coverage includes `.php` files in `app/` and `modules/`. To add Composer packages, export a comma-separated list of package names before starting the server. For example, use `export MARKOLENS_VENDOR_ROOTS=marko/admin-panel,marko/admin-auth`. A missing package stops startup. The demo sets its own scope.
+
+Alternatively, set `vendorRoots` in the application’s `coverage.config.json` to paths such as `["vendor/marko/admin-panel", "vendor/marko/admin-auth"]`. Choose either this setting or `MARKOLENS_VENDOR_ROOTS`. The same file accepts `javascript.libraries`, `javascript.exclude` entries with a `path` and `reason`, and `javascript.requiredExecuted`. Use application-relative paths such as `public/cart.js`. Required scripts must execute a statement before export. Reinstall after changing scope to recreate the server.
 
 Public `.js` and `.mjs` files are measured automatically. Inline scripts, TypeScript and remote scripts are outside this scope. Allow same-origin requests to `/__markolens/javascript` and wait for application activity to finish before exporting. A blocked or interrupted upload can leave hits missing.
 

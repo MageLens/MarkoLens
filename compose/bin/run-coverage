@@ -8,7 +8,6 @@ cd "$(dirname "$0")/.."
 
 fail() { echo "$*" >&2; exit 1; }
 
-requested=''
 for option in "$@"; do
     case "$option" in
         --help|-h)
@@ -17,7 +16,7 @@ Usage: ./bin/run-coverage [--runner=cypress|playwright]
 
 Repeat the installed demo with a fresh database and write reports to coverage/.
 For an external application, print the saved URL and instructions for ./bin/report.
-Exit 1 without running tests or changing reports when no suite is installed.
+Exit 1 for an external session or missing installation. An empty demo suite exits 3.
 
   --runner=cypress|playwright  Assert the installed demo runner
   --help, -h                   Show this help
@@ -26,27 +25,27 @@ Select a demo with ./install.sh --demo. Demos start services automatically.
 Start your application with MARKO_APP=/absolute/project ./install.sh.
 HELP
             exit 0 ;;
-        --runner=cypress|--runner=playwright)
-            [[ -z $requested || $requested == "${option#*=}" ]] || fail 'Conflicting runners. Use --help.'
-            requested=${option#*=} ;;
+        --runner=cypress|--runner=playwright) ;;
         --start) fail 'Unsupported option: --start. Demos start automatically. Use ./install.sh to start your application or --help for options.' ;;
         *) fail "Unknown option: $option. Use --help for available options." ;;
     esac
 done
 
 source bin/profile.sh
+CORE_COVERAGE_FLAGS=''
+core_coverage_options "$@" || fail 'Use --help for available options.'
 [[ -d .runtime ]] || no_installation
 lock_workflow .
 read_profile .
 if [[ $mode == app ]]; then
     export COMPOSE_PROJECT_NAME="$project" MARKO_APP="$target"
-    source bin/checkout.sh
+    core_docker_preflight
     verify_checkout .
     printf 'No managed suite for %s. Run your tests against http://%s while the installed server is running.\n' "$target" "$address" >&2
     export_instructions "$target" "$project" >&2
     exit 1
 fi
-if [[ -n $requested && $requested != "$runner" ]]; then
-    fail "This runner is not installed. Rerun ./install.sh --demo --$driver --$requested."
+if [[ -n $CORE_REQUESTED_RUNNER && $CORE_REQUESTED_RUNNER != "$runner" ]]; then
+    fail "This runner is not installed. Rerun ./install.sh --demo --$driver --$CORE_REQUESTED_RUNNER."
 fi
 bash demo/run.sh "$driver" "$runner" "$revision"

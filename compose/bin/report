@@ -9,6 +9,7 @@ output=${1:-coverage}
 root=$(dirname "$0")/..
 compose=(docker compose -f "$root/compose.yaml")
 if [[ -n ${MARKO_RUNNER_CONTEXT:-} ]]; then
+    source "$root/bin/checkout.sh"
     # The demo's parent installer or runner already holds the workflow lock.
     compose+=(-f "$root/demo/compose.yaml")
 else
@@ -30,7 +31,7 @@ else
     fi
     export COMPOSE_PROJECT_NAME="$project"
 fi
-source "$root/bin/checkout.sh"
+core_docker_preflight
 verify_checkout "$root"
 # Keep the export rollback traps separate from the caller's lock cleanup.
 (

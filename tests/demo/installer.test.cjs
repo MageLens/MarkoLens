@@ -39,6 +39,8 @@ esac
 `, { mode: 0o755 });
     fs.writeFileSync(path.join(root, 'docker'), `#!/bin/bash
 set -eu
+if [[ $1 == info ]]; then exit 0; fi
+if [[ $* == 'compose version --short' ]]; then echo 2.24.4; exit 0; fi
 if [[ $1 == ps ]]; then
     [[ $2 == -a && $* == *'label=com.docker.compose.config-hash'* ]]
     [[ $* == *"label=com.docker.compose.project=$COMPOSE_PROJECT_NAME "* ]]
@@ -49,6 +51,7 @@ fi
 echo "$MARKO_APP | docker $*" >> "$LOG"
 if [[ -n \${FAIL_AT:-} && $* == *"$FAIL_AT"* ]]; then exit 1; fi
 case "$*" in
+    *discovery.yaml*) if [[ \${EMPTY_SUITE:-} == 1 ]]; then exit 3; fi ;;
     *'config --environment') echo "COMPOSE_PROJECT_NAME=\${COMPOSE_PROJECT_NAME:-default-project}" ;;
     'compose port web 8080') echo 127.0.0.1:8123 ;;
     *'exec -T web php /opt/markolens/report.php') echo "export from $COMPOSE_PROJECT_NAME" >> "$LOG" ;;
@@ -306,7 +309,7 @@ for (const [driver, runner, other] of [['twig', 'cypress', 'playwright'], ['latt
         assert.equal(p.run([]).status, 0);
         const install = p.run(['--demo', '--' + runner, '--' + driver]);
         assert.equal(install.status, 0, install.stderr);
-        assert.equal(fs.readFileSync(p.profile, 'utf8'), 'v1 demo ' + driver + ' ' + runner + ' ' + p.pin + '\n');
+        assert.equal(fs.readFileSync(p.profile, 'utf8'), `v2 demo ${driver} ${p.pin}\n1 demo ${runner} managed\n${fs.realpathSync(p.root)}\n`);
         p.clear();
         const mismatch = p.run(['--runner=' + other], coverage);
         assert.equal(mismatch.status, 1);
@@ -319,16 +322,44 @@ for (const [driver, runner, other] of [['twig', 'cypress', 'playwright'], ['latt
             assert.equal(result.status, 0, result.stderr);
             assert.match(result.stdout, new RegExp('Running ' + runner + ' on Marko Admin Panel', 'i'));
             if (args.length) assert.match(result.stdout, /ignores MARKO_APP/);
-            assert.match(p.commands(), /\.runtime\/coverage\.[^/]+\/app \| docker .*runner npm test/);
+            assert.match(p.commands(), /\.runtime\/coverage\.[^/]+\/app \| docker .*runner node - .*selection\.json --/);
             assert.ok(!p.commands().includes(p.app));
             assert.doesNotMatch(p.commands(), /git /);
         }
     });
 }
 
+test('empty demo discovery exits 3 before service startup and preserves the report', t => {
+    const p = project(t);
+    for (const runner of ['cypress', 'playwright']) {
+        assert.equal(p.run(['--demo', '--' + runner]).status, 0);
+        const report = path.join(p.root, 'coverage/index.html');
+        fs.writeFileSync(report, 'previous report');
+        p.clear();
+        const result = p.run([], coverage, { EMPTY_SUITE: '1' });
+        assert.equal(result.status, 3, result.stderr);
+        assert.match(p.commands(), /discovery.yaml run --rm --no-deps/);
+        assert.doesNotMatch(p.commands(), / up -d |db:migrate|bin\/report/);
+        assert.equal(fs.readFileSync(report, 'utf8'), 'previous report');
+    }
+});
+
+test('rejects a mismatched or malformed Core selection before any services', t => {
+    const p = project(t);
+    assert.equal(p.run(['--demo']).status, 0);
+    const saved = fs.readFileSync(p.profile, 'utf8');
+    for (const changed of [saved.replace('1 demo', '2 demo'), saved.replace('1 demo', '1 application'),
+        saved.replace('managed', 'external'), saved.replace(fs.realpathSync(p.root), p.app), saved + 'extra\n']) {
+        fs.writeFileSync(p.profile, changed);
+        p.clear();
+        assert.equal(p.run([], coverage).status, 1);
+        assert.equal(p.commands(), '');
+    }
+});
+
 test('failed demo and application installs preserve the last successful selection', t => {
     const p = project(t);
-    for (const [first, second, failAt] of [[[], ['--demo'], 'runner npm test'], [['--demo'], [], 'port web 8080']]) {
+    for (const [first, second, failAt] of [[[], ['--demo'], 'selection.json --'], [['--demo'], [], 'port web 8080']]) {
         assert.equal(p.run(first).status, 0);
         const before = fs.readFileSync(p.profile, 'utf8');
         assert.equal(p.run(second, './install.sh', { FAIL_AT: failAt }).status, 1);

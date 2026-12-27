@@ -30,6 +30,7 @@ export MARKO_APP="$work/app" COMPOSE_PROJECT_NAME="markolens-demo-$(basename "$w
 compose=(docker compose -f compose.yaml -f demo/compose.yaml)
 trap 'rm -rf -- "$work"' EXIT
 source bin/checkout.sh
+core_docker_preflight
 verify_checkout .
 cleanup() {
     "${compose[@]}" --profile report down --timeout 1 --volumes --rmi local || true
@@ -42,16 +43,21 @@ cp -R demo/config "$MARKO_APP/"
 cp -R "$MARKO_SUITE/fixtures/example" "$MARKO_APP/app/"
 cp "$MARKO_SUITE/fixtures/public/drafts.js" "$MARKO_APP/public/"
 cp "demo/$driver"/composer.{json,lock} "$MARKO_APP/"
-docker run --rm --user "$MARKOLENS_UID:$MARKOLENS_GID" -e COMPOSER_HOME=/tmp -e COMPOSER_CACHE_DIR=/cache \
-    -v "$MARKO_APP:/app" -v "$PWD/.runtime/composer-cache:/cache" \
-    composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 \
-    install --no-interaction --no-plugins --no-scripts --no-dev --no-progress --prefer-dist
-
 # The demo uses the CLI from our Core-compatible lock, never the sample project's standalone binary.
 mkdir -p "$MARKO_RUNNER_CONTEXT/.runtime/template-package"
 cp report/package{,-lock}.json "$MARKO_RUNNER_CONTEXT/"
 docker build --target core --output "type=local,dest=$MARKO_RUNNER_CONTEXT/.runtime/core" report
 "${compose[@]}" build web report runner
+# The normal runner shares the web container's network. Probe the native
+# suite offline in a one-off runner before starting either service.
+"${compose[@]}" -f demo/discovery.yaml run --rm --no-deps -T -w /workspace/suite runner \
+    node - "$runner" /app/database/selection.json < demo/discover.cjs
+
+docker run --rm --user "$MARKOLENS_UID:$MARKOLENS_GID" -e COMPOSER_HOME=/tmp -e COMPOSER_CACHE_DIR=/cache \
+    -v "$MARKO_APP:/app" -v "$PWD/.runtime/composer-cache:/cache" \
+    composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 \
+    install --no-interaction --no-plugins --no-scripts --no-dev --no-progress --prefer-dist
+
 if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 90 web runner; then
     "${compose[@]}" logs web runner >&2
     exit 1
@@ -68,7 +74,7 @@ MARKO_EDITOR_PASSWORD=$("${compose[@]}" exec -T web php -r 'echo bin2hex(random_
 export MARKO_EDITOR_PASSWORD
 echo "Running $suite on Marko Admin Panel ($driver)"
 "${compose[@]}" exec -T -w /workspace/suite -e MARKO_EDITOR_PASSWORD runner \
-    npm test -- "${args[@]}" || { "${compose[@]}" logs web >&2; exit 1; }
+    node - "$runner" /app/database/selection.json "${args[@]}" < demo/execute.cjs || { "${compose[@]}" logs web >&2; exit 1; }
 "${compose[@]}" exec -T web php < demo/verify.php
 ./bin/report coverage
 if [[ $runner == cypress ]]; then

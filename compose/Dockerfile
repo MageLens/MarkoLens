@@ -50,6 +50,8 @@ RUN printf '%s\n' 'extension=/opt/markolens/pcov/pcov.so' 'pcov.enabled=1' 'pcov
 COPY --from=tools /tools/ ./
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/
 COPY --from=javascript /tools/node_modules/ ./node_modules/
+# Keep the locked Core dependency tree separate from the instrumenter's packages.
+COPY --from=core /tools/node_modules/ /opt/node_modules/
 COPY --chmod=0644 javascript/*.cjs ./
 COPY --chmod=0644 src/*.php ./
 WORKDIR /app

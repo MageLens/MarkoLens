@@ -6,6 +6,8 @@ const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const { template, transformSync, types } = require('@babel/core');
 const { defaultOpts, programVisitor } = require('istanbul-lib-instrument');
+const { readConfig, vendorRoots } = require('@magelens/core/coverage-command/v1');
+const { createScope } = require('@magelens/core/istanbul-coverage/v1');
 const { capture, observe } = require('./observe.cjs');
 
 const dir = 'storage/markolens';
@@ -34,7 +36,6 @@ function scan (root, accept) {
 }
 
 function instrument (file) {
-    if (!/\.m?js$/.test(file)) return;
     const source = fs.readFileSync(file, 'utf8');
     const visitor = programVisitor(types, file, {
         coverageVariable: '__markolens__', coverageGlobalScope: 'globalThis', coverageGlobalScopeFunc: false
@@ -67,15 +68,26 @@ function instrument (file) {
 }
 
 const roots = ['app', 'modules'].filter(root => fs.existsSync(root));
-for (const name of (process.env.MARKOLENS_VENDOR_ROOTS || '').split(',').filter(Boolean)) {
-    if (!/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/.test(name)) throw new Error('Invalid vendor package ' + name);
-    roots.push('vendor/' + name);
+const config = readConfig();
+const packages = (process.env.MARKOLENS_VENDOR_ROOTS || '').split(',').filter(Boolean);
+if (packages.length) {
+    if (packages.some(name => !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/.test(name))) {
+        throw new Error('Expected comma-separated Composer package names in MARKOLENS_VENDOR_ROOTS.');
+    }
+    if (config.vendorRoots !== undefined) throw new Error('Choose vendorRoots or MARKOLENS_VENDOR_ROOTS.');
+    config.vendorRoots = [...new Set(packages)].map(name => 'vendor/' + name);
 }
+const vendors = vendorRoots('.', config);
+if (vendors.length !== (config.vendorRoots?.length ?? 0)) throw new Error('Missing vendor coverage root');
+roots.push(...vendors);
 for (const root of roots) scan(root, file => {
     if (file.endsWith('.php')) php[file] = digest(fs.readFileSync(file));
 });
-scan('public', instrument);
+const files = [];
+scan('public', file => { if (/\.m?js$/.test(file)) files.push(file); });
+const scope = createScope(files, config.javascript ?? {}, { sourceRoot: '/app' });
+for (const entry of scope.included) instrument(entry.path);
 const baseline = JSON.stringify(scripts);
-fs.writeFileSync(dir + '/application.json', JSON.stringify({ token, php, assets, baselineHash: digest(baseline) }));
+fs.writeFileSync(dir + '/application.json', JSON.stringify({ token, php, assets, scope, baselineHash: digest(baseline) }));
 fs.writeFileSync(dir + '/istanbul.json', baseline);
 fs.writeFileSync(dir + '/snapshots.jsonl', '');

@@ -4,8 +4,8 @@
 
 # The standalone installer needs Core before it builds any project images.
 # Share MageLens's cache and verify the npm lock's SHA-512 before sourcing code.
-core_version=0.11.0
-core_sha512=3af63a1ba2b4cea4b2fe5cb498555564205bba5e6fc3c1d5317c771f9fa7eeebf4d42da6de248dbc9045a5f4f59852b4b40d71b9e64b89d40eeb8717e04d2d5d
+core_version=0.12.0
+core_sha512=f5a92e649a894710417e9ad61ae652acfd630cfbd9c9c5b4ae06ff2bc0ce04a2b362cf52b553bc7b74bee7c6035f0d6550c1d977679dd2011cb6f11a3d1b9449
 
 load_compose_project() {
     local cache="${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core" archive temporary='' digest script
@@ -26,7 +26,8 @@ load_compose_project() {
         return 1
     fi
     if [[ -n $temporary ]]; then mv "$temporary" "$archive"; fi
-    script=$(tar -xOzf "$archive" "Core-$core_version/compose-project/v1/index.sh")
+    script=$(tar -xOzf "$archive" "Core-$core_version/compose-project/v1/index.sh" \
+        "Core-$core_version/coverage-command/v1/command.sh")
     source /dev/stdin <<< "$script"
 }
 
@@ -35,7 +36,5 @@ load_compose_project
 verify_checkout() {
     local checkout
     checkout=$(cd -- "$1" && pwd -P)
-    # Core v0.11.0's public wrapper also checks a persistent database volume.
-    # MarkoLens only has Compose containers (MageLens/Core#18).
-    _core_check_compose_containers "$checkout"
+    core_verify_compose_containers "$checkout"
 }

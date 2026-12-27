@@ -2,17 +2,11 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-# Every target in this checkout shares one install-profile. Keep the lock in
-# the parent shell so a child can install its own cleanup and rollback traps.
+source "$(dirname "${BASH_SOURCE[0]}")/checkout.sh"
+
 lock_workflow() {
-    local lock="$1/.runtime/workflow.lock" cleanup
     mkdir -p "$1/.runtime"
-    if ! mkdir "$lock" 2>/dev/null; then
-        echo "Cannot acquire $lock. Check for an active install or coverage run before removing a stale lock." >&2
-        exit 1
-    fi
-    printf -v cleanup 'rmdir -- %q' "$lock"
-    trap "$cleanup" EXIT
+    core_acquire_workflow_lock "$1/.runtime/workflow.lock"
 }
 
 no_installation() {
@@ -54,45 +48,44 @@ export_instructions() {
     printf 'Before stopping it, export cumulative coverage with MARKO_APP=%q COMPOSE_PROJECT_NAME=%q ./bin/report\n' "$1" "$2"
 }
 
+# Keep the adapter settings and the Core profile in one atomic selection.
+# Only the first line belongs to MarkoLens. Core validates the rest.
 read_profile() {
-    local root=$1 profile=$1/.runtime/install-profile selection
-    local reinstall='Run MARKO_APP=/absolute/project ./install.sh for your application or ./install.sh --demo for the demo.'
-    local invalid="Invalid or legacy installation profile. $reinstall"
-    local demo='^v1 demo (twig|latte) (cypress|playwright) ([0-9a-f]{40})$'
-    local app='^v1 app ([a-z0-9][a-z0-9_-]*) ([^ ]+) (/.*)$'
-
-    [[ -f $profile ]] || no_installation
-    # Require exactly one record, including when a second target was appended.
-    if ! IFS= read -r selection < "$profile" || ! printf '%s\n' "$selection" | cmp -s - "$profile"; then
-        echo "$invalid" >&2
-        exit 1
+    local root=$1 profile=$1/.runtime/install-profile settings payload
+    local app='^v2 app ([a-z0-9][a-z0-9_-]*) ([^ ]+)$'
+    local demo='^v2 demo (twig|latte) ([0-9a-f]{40})$'
+    [[ -f $profile && ! -L $profile ]] || no_installation
+    IFS= read -r settings < "$profile" || no_installation
+    payload=$(mktemp "$root/.runtime/profile.XXXXXXXX")
+    if ! tail -n +2 "$profile" > "$payload" || ! core_read_profile "$payload" ||
+       ! { printf '%s\n' "$settings"; cat "$payload"; } | cmp -s - "$profile"; then
+        rm -f -- "$payload"
+        no_installation
     fi
-    if [[ $selection =~ $app ]]; then
-        mode=app project=${BASH_REMATCH[1]} address=${BASH_REMATCH[2]} target=${BASH_REMATCH[3]}
-        valid_address "$address" || { echo "$invalid" >&2; exit 1; }
+    rm -- "$payload"
+    if [[ $CORE_SESSION == external && $settings =~ $app ]]; then
+        mode=app project=${BASH_REMATCH[1]} address=${BASH_REMATCH[2]} target=$CORE_TARGET
+        valid_address "$address" || no_installation
         require_available "$root" "$project"
         validate_application "$target"
         if [[ -n ${MARKO_APP:-} && ! $MARKO_APP -ef $target ]]; then
             echo "MARKO_APP differs from the installed application ($target). Run ./install.sh to switch applications." >&2
             exit 1
         fi
-    elif [[ $selection =~ $demo ]]; then
-        mode=demo driver=${BASH_REMATCH[1]} runner=${BASH_REMATCH[2]} revision=${BASH_REMATCH[3]}
+    elif [[ $CORE_KIND == demo && $settings =~ $demo ]]; then
+        mode=demo driver=${BASH_REMATCH[1]} revision=${BASH_REMATCH[2]} runner=$CORE_RUNNER
+        [[ $CORE_TARGET == "$(cd "$root" && pwd -P)" ]] || no_installation
     else
-        echo "$invalid" >&2
-        exit 1
+        no_installation
     fi
 }
 
-# Both installers commit only after the selected target has succeeded.
 save_profile() (
     local pending
-    if [[ -d .runtime/install-profile ]]; then
-        echo 'Move the directory .runtime/install-profile aside and rerun ./install.sh.' >&2
-        exit 1
-    fi
-    pending=$(mktemp .runtime/install-profile.XXXXXXXX)
-    trap 'rm -f -- "$pending"' EXIT
-    printf 'v1 %s\n' "$1" > "$pending"
-    mv "$pending" .runtime/install-profile
+    [[ ! -d .runtime/install-profile ]] || no_installation
+    pending=$(mktemp -d .runtime/profile.XXXXXXXX)
+    trap 'rm -rf -- "$pending"' EXIT
+    core_save_profile "$pending/core" "$2" "$3" "$4" "$5"
+    { printf 'v2 %s\n' "$1"; cat "$pending/core"; } > "$pending/selection"
+    mv "$pending/selection" .runtime/install-profile
 )

@@ -4,13 +4,23 @@
 
 const { readSync, writeFileSync } = require('node:fs');
 const core = require('@magelens/core/shared-coverage/v1');
-const { mergeCounters } = require('@magelens/core/istanbul-coverage/v1');
+const { mergeCoverage } = require('@magelens/core/istanbul-coverage/v1');
 
 const output = process.argv[2] ?? '/output';
 const input = lines();
-const { files, php, javascript, sources } = JSON.parse(input.next().value);
+const { files, php, javascript, sources, scope } = JSON.parse(input.next().value);
 const baseline = JSON.parse(input.next().value);
-const merged = mergeCounters({ baseline, inputs: snapshots() });
+// The browser and the report use app-relative names. Core checks absolute
+// Istanbul paths against the source root used by the web container.
+const absolute = path => '/app/' + path;
+const inventory = {};
+for (const [path, data] of Object.entries(baseline)) {
+    if (data.path !== path) throw new Error('Unexpected Istanbul path ' + path);
+    inventory[absolute(path)] = { ...data, path: absolute(path) };
+}
+const { all: merged } = mergeCoverage({
+    runId: scope.run, scope, sourceRoot: '/app', baseline: inventory, inputs: snapshots()
+});
 const listing = [];
 const rows = [];
 const scripts = {};
@@ -51,7 +61,7 @@ function* snapshots () {
             for (const key of Object.keys(group)) group[key] = counters[index++];
         }
         if (index !== counters.length) throw new Error('Unexpected Istanbul counter map for ' + path);
-        yield { [path]: { ...data, s, f, b } };
+        yield { [absolute(path)]: { ...data, path: absolute(path), s, f, b } };
     }
 }
 
@@ -107,7 +117,7 @@ function language (key, label, scope, intro) {
     const entries = [];
     const totals = { covered: 0, total: 0 };
     for (const [path, file] of Object.entries(scope)) {
-        const view = key === 'js' ? core.adapters.javascript(merged.fileCoverageFor(path).data) : lineMap(file);
+        const view = key === 'js' ? core.adapters.javascript(merged.fileCoverageFor(absolute(path)).data) : lineMap(file);
         if (view.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
         const entry = {
             path, extension: key === 'template' ? 'html' : key, href: 'source-' + (listing.length + 1) + '.html',

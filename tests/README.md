@@ -40,7 +40,9 @@ To update the sample tests, review and publish the new [MarkoSampleTests](https:
 
 ```sh
 npm run check:copyright
-node --test tests/copyright.test.cjs tests/demo/*.test.cjs
+npm ci --prefix compose/javascript --ignore-scripts
+npm ci --prefix compose/report --ignore-scripts
+node --test tests/copyright.test.cjs tests/demo/*.test.cjs tests/coverage-command.test.cjs
 ```
 
 The [copyright checker](check-copyright.cjs) verifies tracked files. Stage new files before running it. JSON, lockfiles, Twig and Latte templates use adjacent `.license` files to preserve source line numbers.

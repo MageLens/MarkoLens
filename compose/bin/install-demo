@@ -36,5 +36,5 @@ else
     mv "$work/Test/$suite" "$target/Test/"
 fi
 bash demo/run.sh "$driver" "$runner" "$revision"
-save_profile "demo $driver $runner $revision"
+save_profile "demo $driver $revision" demo "$runner" managed "$(pwd -P)"
 )
