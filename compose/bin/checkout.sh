@@ -5,7 +5,7 @@
 # The standalone installer needs Core before it builds any project images.
 # Share MageLens's cache and verify the npm lock's SHA-512 before sourcing code.
 core_version=0.12.0
-core_sha512=f5a92e649a894710417e9ad61ae652acfd630cfbd9c9c5b4ae06ff2bc0ce04a2b362cf52b553bc7b74bee7c6035f0d6550c1d977679dd2011cb6f11a3d1b9449
+core_sha512=f10b649b6cbede5f415f1df6c2af8b8964ed29788cdd1e18767b8d1ca9398ff3eff42e51a7c2731d00de4377b1c9ab4fe9af2014a95717c67f963013c4e3bc5a
 
 load_compose_project() {
     local cache="${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core" archive temporary='' digest script
