@@ -6,15 +6,18 @@
 # The E2E harness supplies the disposable Compose checkout and installed Twig app.
 set -euo pipefail
 work=$(mktemp -d "$1/session.XXXXXXXX")
-cp -R "$1/compose" "$work/"
-cd "$work/compose"
 unset COMPOSE_PROJECT_NAME
 project="markolens-session-$$"
 other="$project-other"
-printf 'COMPOSE_PROJECT_NAME=%s\n' "$project" > .env
+cp -R "$1/compose" "$work/$project"
+cd "$work/$project"
 cleanup() {
     docker compose -p "$other" --profile report down --timeout 1 --volumes --rmi local || true
     docker compose --profile report down --timeout 1 --volumes --rmi local || true
+    # Compose can leave the secondary profile's report image tagged after down.
+    if docker image inspect "$other-report:latest" >/dev/null 2>&1; then
+        docker image rm "$other-report:latest"
+    fi
 }
 trap cleanup EXIT
 
@@ -26,6 +29,24 @@ echo 'window.second = true;' > "$second/public/second.js"
 ./install.sh
 address=$(docker compose port web 8080)
 curl -fsS "http://$address/catalog.css" | cmp - "$MARKO_APP/public/catalog.css"
+
+# A second standalone checkout has the same default project and a copy of the
+# saved profile. Neither is proof that it owns the running containers.
+mkdir "$work/copy"
+cp -R "$work/$project" "$work/copy/"
+(
+    cd "$work/copy/$project"
+    if MARKOLENS_PORT="${address##*:}" MARKO_APP="$second" ./install.sh > "$work/session.log" 2>&1; then exit 1; fi
+    grep -F 'another checkout' "$work/session.log"
+    for command in ./bin/run-coverage ./bin/report; do
+        if "$command" > "$work/session.log" 2>&1; then exit 1; fi
+        grep -F 'another checkout' "$work/session.log"
+        if grep -F "$address" "$work/session.log"; then exit 1; fi
+    done
+    test ! -e coverage
+)
+curl -fsS "http://$address/catalog.css" | cmp - "$MARKO_APP/public/catalog.css"
+printf 'COMPOSE_PROJECT_NAME=%s\n' "$project" > .env
 mkdir "$work/fail-port"
 export REAL_DOCKER
 REAL_DOCKER=$(command -v docker)

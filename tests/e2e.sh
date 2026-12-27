@@ -21,7 +21,7 @@ trap cleanup EXIT
 
 # Build from a standalone copy before even creating the fixture application.
 mkdir "$work/compose"
-tar -C compose --exclude=.runtime --exclude=coverage --exclude=node_modules -cf - . | tar -C "$work/compose" -xf -
+tar -C compose --exclude=.env --exclude=.runtime --exclude=coverage --exclude=node_modules -cf - . | tar -C "$work/compose" -xf -
 "${compose[@]}" --profile report config --format json | node -e '
     const config = JSON.parse(require("node:fs").readFileSync(0));
     const assert = require("node:assert/strict");

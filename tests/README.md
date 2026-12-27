@@ -10,7 +10,7 @@ Run commands from the repository root. The [Compose guide](../compose/README.md)
 
 ## Run the end-to-end test
 
-Use Docker Compose v2 or newer, Bash, curl, Node.js 22 or 24, PHP 8.6, Composer 2 and unzip.
+Use Docker Compose v2 or newer, Bash, curl, OpenSSL, tar, Node.js 22 or 24, PHP 8.6, Composer 2 and unzip.
 
 ```sh
 npm ci
@@ -22,7 +22,7 @@ The test builds a standalone copy of `compose/` before creating a temporary appl
 
 See the [integration scenarios](scenarios.md) for what each fixture checks. The Twig fixture checks that uploads bypass a hoisted `fetch` function and application wrappers around `fetch` and `JSON.stringify`. It also imports a module with a local `crypto` binding and verifies that executing modified PHP invalidates the run even after the file is restored.
 
-The [application session test](application-session.sh) forces a port lookup failure after Compose replaces a running application. It checks the response on the reused port and verifies that both commands block the interrupted session. It then runs two projects side by side and checks that the advertised URL and exported source files belong to the same application.
+The [application session test](application-session.sh) verifies that a second checkout with the same default project name cannot replace the server, advertise its URL or export its coverage. It also forces a port lookup failure after Compose replaces a running application. It checks the response on the reused port and verifies that both commands block the interrupted session. It then runs two projects side by side and checks that the advertised URL and exported source files belong to the same application.
 
 A fresh server then instruments Playwright's trace viewer without loading it in the browser. The [bundle test](bundles.mjs) sends two overlapping 34 KB snapshots from a separate script, simulates 259 more documents and replays the original snapshots. It checks that each document contributes its hits once and the unused bundles stay uncovered.
 

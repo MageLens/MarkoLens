@@ -25,7 +25,7 @@ function project (t) {
     fs.writeFileSync(path.join(app, 'vendor/autoload.php'), '');
     const log = path.join(root, 'commands');
     const pin = fs.readFileSync(path.join(root, 'demo/samples.commit'), 'utf8').trim();
-    // Exercise the real installers, runner and report export without GitHub or containers.
+    // Exercise the real installers, Core ownership check and report export with stubbed services.
     fs.writeFileSync(path.join(root, 'git'), `#!/bin/bash
 set -eu
 echo "git $*" >> "$LOG"
@@ -39,6 +39,13 @@ esac
 `, { mode: 0o755 });
     fs.writeFileSync(path.join(root, 'docker'), `#!/bin/bash
 set -eu
+if [[ $1 == ps ]]; then
+    [[ $2 == -a && $* == *'label=com.docker.compose.config-hash'* ]]
+    [[ $* == *"label=com.docker.compose.project=$COMPOSE_PROJECT_NAME "* ]]
+    if [[ \${FAIL_AT:-} == ps ]]; then exit 1; fi
+    if [[ -n \${OWNER:-} ]]; then printf 'web\\t%s\\n' "$OWNER"; fi
+    exit 0
+fi
 echo "$MARKO_APP | docker $*" >> "$LOG"
 if [[ -n \${FAIL_AT:-} && $* == *"$FAIL_AT"* ]]; then exit 1; fi
 case "$*" in
@@ -65,7 +72,8 @@ esac
         commands: () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '',
         run: (args, executable = './install.sh', env = {}) => spawnSync(executable, args, {
             cwd: root, encoding: 'utf8',
-            env: { PATH: root + ':' + process.env.PATH, LOG: log, MARKO_APP: app, ...env }
+            env: { PATH: root + ':' + process.env.PATH, HOME: os.homedir(), XDG_CACHE_HOME: process.env.XDG_CACHE_HOME,
+                LOG: log, MARKO_APP: app, ...env }
         })
     };
 }
@@ -101,6 +109,10 @@ test('host tests and demo select their runners through the same Core archive', (
     assert.equal(host['node_modules/@magelens/core'].integrity, core.integrity);
     assert.equal(require('../../package.json').devDependencies['@magelens/core'], core.resolved);
     assert.equal(host['node_modules/@magelens/core'].resolved, core.resolved);
+    const checkout = fs.readFileSync(path.resolve(__dirname, '../../compose/bin/checkout.sh'), 'utf8');
+    assert.equal(checkout.match(/^core_version=(.+)$/m)[1], core.version);
+    const digest = Buffer.from(checkout.match(/^core_sha512=(.+)$/m)[1], 'hex');
+    assert.equal('sha512-' + digest.toString('base64'), core.integrity);
 });
 
 test('ordinary installation never downloads samples or builds a browser', t => {
@@ -139,6 +151,49 @@ test('reinstall preserves changes to the downloaded suite and the previous selec
 });
 
 const coverage = './bin/run-coverage';
+
+test('another checkout cannot install, advertise or export the same Compose project', t => {
+    const p = project(t);
+    const env = { OWNER: path.join(p.root, 'other checkout'), COMPOSE_PROJECT_NAME: 'shared' };
+    const output = path.join(p.root, 'coverage');
+    fs.mkdirSync(output);
+    fs.writeFileSync(path.join(output, 'index.html'), 'previous report');
+    const manual = p.run([], './bin/report', env);
+    assert.equal(manual.status, 1);
+    assert.match(manual.stderr, /another checkout/);
+    assert.doesNotMatch(p.commands(), /build|up |exec |run /);
+
+    const alias = path.join(p.root, 'alias');
+    fs.symlinkSync(p.root, alias);
+    assert.equal(p.run([], './install.sh', { ...env, OWNER: alias }).status, 0);
+    const saved = fs.readFileSync(p.profile, 'utf8');
+    p.clear();
+    for (const command of ['./install.sh', coverage, './bin/report']) {
+        const result = p.run([], command, env);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /another checkout/);
+        assert.doesNotMatch(result.stderr, /http:|bin\/report/);
+    }
+    assert.equal(fs.readFileSync(p.profile, 'utf8'), saved);
+    assert.equal(fs.readFileSync(path.join(output, 'index.html'), 'utf8'), 'previous report');
+    assert.doesNotMatch(p.commands(), /build|up |exec |run /);
+    assert.match(p.run([], coverage, { OWNER: alias }).stderr, /No managed suite/);
+});
+
+test('a corrupt Core archive or failed container lookup stops before changes', t => {
+    const p = project(t);
+    const cache = path.join(p.root, 'magelens/core');
+    const core = require('../../compose/report/package-lock.json').packages['node_modules/@magelens/core'];
+    const digest = Buffer.from(core.integrity.slice('sha512-'.length), 'base64').toString('hex');
+    fs.mkdirSync(cache, { recursive: true });
+    fs.writeFileSync(path.join(cache, digest + '.tar.gz'), 'invalid');
+    const corrupt = p.run([], './install.sh', { XDG_CACHE_HOME: p.root });
+    assert.equal(corrupt.status, 1);
+    assert.match(corrupt.stderr, /checksum mismatch/);
+    assert.equal(p.run([], './install.sh', { FAIL_AT: 'ps' }).status, 1);
+    assert.doesNotMatch(p.commands(), /build|up |exec |run /);
+    assert.equal(fs.existsSync(p.profile), false);
+});
 
 test('coverage handles help and unsupported options before looking up an installation', t => {
     const p = project(t);

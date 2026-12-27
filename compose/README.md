@@ -8,9 +8,11 @@ License: see LICENSE in the repository root.
 
 You can copy this directory on its own. Run the following commands from the directory containing `compose.yaml`.
 
+Use Docker Compose v2, Bash, curl, OpenSSL and tar. The first checkout ownership check downloads the pinned MageLens Core archive. Later checks verify and reuse the copy in `${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core`. Help works offline without an installation.
+
 ## Run the demo
 
-Use Bash, Git, tar and Docker Compose v2. From this directory, choose a command.
+The demo also needs Git. From this directory, choose a command.
 
 | Template engine | Cypress | Playwright |
 | --- | --- | --- |
@@ -43,6 +45,8 @@ export MARKO_APP=/absolute/path/to/your/marko-project
 ```
 
 Point your browser tests at the printed URL. For a fixed port, set `MARKOLENS_PORT` before starting. Set `COMPOSE_PROJECT_NAME` to run a separate Compose project. The installer saves the name Compose resolves, including defaults from `.env` or the checkout directory.
+
+Two directories named `compose` usually have the same default project name. Before installation, displaying the application URL or exporting coverage, MarkoLens checks the physical checkout path of the project's running and stopped containers. If a different checkout owns them, run the command there or install the second copy with a distinct `COMPOSE_PROJECT_NAME` and an available port.
 
 For an application, `./bin/run-coverage` prints the selected project, its last installed URL and export instructions. It exits with status 1 because there is no managed suite. It leaves services and reports untouched. Coverage accumulates across requests for the lifetime of the server. MarkoLens cannot determine whether your external tests passed.
 

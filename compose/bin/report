@@ -28,6 +28,8 @@ else
     fi
     export COMPOSE_PROJECT_NAME="$project"
 fi
+source "$root/bin/checkout.sh"
+verify_checkout "$root"
 mkdir -p -- "$output"
 output=$(cd -- "$output" && pwd -P)
 stage=$(mktemp -d "$output/.markolens.XXXXXXXX")

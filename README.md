@@ -19,7 +19,7 @@ See which **PHP lines, JavaScript statements and Twig or Latte templates** your 
 
 ## Try it with Marko Admin Panel
 
-From a checkout, run the demo with Docker Compose v2, Bash, Git and tar. PHP, Node and the browser run in containers.
+From a checkout, run the demo with Docker Compose v2, Bash, Git, curl, OpenSSL and tar. PHP, Node and the browser run in containers.
 
 ```sh
 cd compose

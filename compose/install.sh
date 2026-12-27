@@ -36,7 +36,10 @@ mkdir -p .runtime
 export MARKOLENS_UID="${MARKOLENS_UID:-$(id -u)}" MARKOLENS_GID="${MARKOLENS_GID:-$(id -g)}"
 project=$(resolve_project docker compose)
 export COMPOSE_PROJECT_NAME="$project"
+source bin/checkout.sh
+verify_checkout .
 docker compose build web report
+verify_checkout .
 # From this point even a failed command can leave a different web container.
 # Keep the previous profile, but block this project until a complete install.
 pending=".runtime/$project.installing"

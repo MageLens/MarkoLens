@@ -37,6 +37,9 @@ done
 source bin/profile.sh
 read_profile .
 if [[ $mode == app ]]; then
+    export COMPOSE_PROJECT_NAME="$project" MARKO_APP="$target"
+    source bin/checkout.sh
+    verify_checkout .
     printf 'No managed suite for %s. Run your tests against http://%s while the installed server is running.\n' "$target" "$address" >&2
     export_instructions "$target" "$project" >&2
     exit 1

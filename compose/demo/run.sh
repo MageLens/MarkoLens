@@ -28,6 +28,9 @@ work=$(mktemp -d "$PWD/.runtime/coverage.XXXXXXXX")
 export MARKO_RUNNER_CONTEXT="$work/runner"
 export MARKO_APP="$work/app" COMPOSE_PROJECT_NAME="markolens-demo-$(basename "$work" | tr '[:upper:].' '[:lower:]-')"
 compose=(docker compose -f compose.yaml -f demo/compose.yaml)
+trap 'rm -rf -- "$work"' EXIT
+source bin/checkout.sh
+verify_checkout .
 cleanup() {
     "${compose[@]}" --profile report down --timeout 1 --volumes --rmi local || true
     rm -rf -- "$work"
