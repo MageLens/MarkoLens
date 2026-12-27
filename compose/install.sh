@@ -32,7 +32,7 @@ fi
 if [[ -n $driver || -n $runner || -z ${MARKO_APP:-} ]]; then usage >&2; exit 2; fi
 source bin/profile.sh
 validate_application "$MARKO_APP"
-mkdir -p .runtime
+lock_workflow .
 export MARKOLENS_UID="${MARKOLENS_UID:-$(id -u)}" MARKOLENS_GID="${MARKOLENS_GID:-$(id -g)}"
 project=$(resolve_project docker compose)
 export COMPOSE_PROJECT_NAME="$project"

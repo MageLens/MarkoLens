@@ -12,7 +12,8 @@ case "$runner" in cypress) suite=Cypress ;; playwright) suite=Playwright ;; *) e
 revision=$(cat demo/samples.commit)
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid sample commit' >&2; exit 1; }
 
-mkdir -p .runtime
+lock_workflow .
+(
 work=$(mktemp -d "$PWD/.runtime/admin-panel.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 echo "Fetching MageLens/MarkoSampleTests $revision ($suite)"
@@ -36,3 +37,4 @@ else
 fi
 bash demo/run.sh "$driver" "$runner" "$revision"
 save_profile "demo $driver $runner $revision"
+)

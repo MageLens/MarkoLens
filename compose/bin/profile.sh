@@ -2,6 +2,24 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
+# Every target in this checkout shares one install-profile. Keep the lock in
+# the parent shell so a child can install its own cleanup and rollback traps.
+lock_workflow() {
+    local lock="$1/.runtime/workflow.lock" cleanup
+    mkdir -p "$1/.runtime"
+    if ! mkdir "$lock" 2>/dev/null; then
+        echo "Cannot acquire $lock. Check for an active install or coverage run before removing a stale lock." >&2
+        exit 1
+    fi
+    printf -v cleanup 'rmdir -- %q' "$lock"
+    trap "$cleanup" EXIT
+}
+
+no_installation() {
+    echo 'No installation selected. Run MARKO_APP=/absolute/project ./install.sh for your application or ./install.sh --demo for the demo.' >&2
+    exit 1
+}
+
 validate_application() {
     if [[ $1 != /* || $1 == *$'\n'* || $1 == *$'\r'* ||
           ! -d $1/public || ! -d $1/storage || ! -f $1/vendor/autoload.php ]]; then
@@ -43,7 +61,7 @@ read_profile() {
     local demo='^v1 demo (twig|latte) (cypress|playwright) ([0-9a-f]{40})$'
     local app='^v1 app ([a-z0-9][a-z0-9_-]*) ([^ ]+) (/.*)$'
 
-    [[ -f $profile ]] || { echo "No installation selected. $reinstall" >&2; exit 1; }
+    [[ -f $profile ]] || no_installation
     # Require exactly one record, including when a second target was appended.
     if ! IFS= read -r selection < "$profile" || ! printf '%s\n' "$selection" | cmp -s - "$profile"; then
         echo "$invalid" >&2

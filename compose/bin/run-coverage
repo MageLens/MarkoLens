@@ -35,6 +35,8 @@ HELP
 done
 
 source bin/profile.sh
+[[ -d .runtime ]] || no_installation
+lock_workflow .
 read_profile .
 if [[ $mode == app ]]; then
     export COMPOSE_PROJECT_NAME="$project" MARKO_APP="$target"
@@ -47,4 +49,4 @@ fi
 if [[ -n $requested && $requested != "$runner" ]]; then
     fail "This runner is not installed. Rerun ./install.sh --demo --$driver --$requested."
 fi
-exec bash demo/run.sh "$driver" "$runner" "$revision"
+bash demo/run.sh "$driver" "$runner" "$revision"

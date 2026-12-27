@@ -11,7 +11,12 @@ project="markolens-session-$$"
 other="$project-other"
 cp -R "$1/compose" "$work/$project"
 cd "$work/$project"
+installer=''
 cleanup() {
+    if [[ -n $installer ]]; then
+        touch "$work/resume"
+        wait "$installer" || true
+    fi
     docker compose -p "$other" --profile report down --timeout 1 --volumes --rmi local || true
     docker compose --profile report down --timeout 1 --volumes --rmi local || true
     # Compose can leave the secondary profile's report image tagged after down.
@@ -26,9 +31,48 @@ cp -R "$MARKO_APP" "$second"
 echo '/* second */' > "$second/public/catalog.css"
 echo 'window.second = true;' > "$second/public/second.js"
 
-./install.sh
+# Pause the first installer after the container is healthy, just before it
+# reads the port. The same wrapper simulates a failed lookup later.
+mkdir "$work/intercept"
+export REAL_DOCKER
+REAL_DOCKER=$(command -v docker)
+cat > "$work/intercept/docker" <<'STUB'
+#!/usr/bin/env bash
+if [[ $* == 'compose port web 8080' ]]; then
+    [[ -n ${PAUSE_DIR:-} ]] || exit 1
+    touch "$PAUSE_DIR/ready"
+    until [[ -e "$PAUSE_DIR/resume" ]]; do
+        (( SECONDS < 60 )) || exit 1
+        sleep 0.1
+    done
+fi
+exec "$REAL_DOCKER" "$@"
+STUB
+chmod +x "$work/intercept/docker"
+PATH="$work/intercept:$PATH" PAUSE_DIR="$work" ./install.sh &
+installer=$!
+until [[ -e "$work/ready" ]]; do
+    kill -0 "$installer" || exit 1
+    sleep 0.1
+done
 address=$(docker compose port web 8080)
+if MARKO_APP="$second" ./install.sh > "$work/session.log" 2>&1; then
+    echo 'Concurrent installer replaced the first application' >&2
+    exit 1
+fi
+grep -F 'workflow.lock' "$work/session.log"
+test -f ".runtime/$project.installing"
+test ! -e .runtime/install-profile
+touch "$work/resume"
+wait "$installer"
+installer=''
+test ! -e .runtime/workflow.lock
+test ! -e ".runtime/$project.installing"
+grep -Fx "v1 app $project $address $MARKO_APP" .runtime/install-profile
 curl -fsS "http://$address/catalog.css" | cmp - "$MARKO_APP/public/catalog.css"
+curl -fsS "http://$address/" > /dev/null
+./bin/report "$work/first-report"
+if grep -Fq 'public/second.js' "$work/first-report/coverage-summary.json"; then exit 1; fi
 
 # A second standalone checkout has the same default project and a copy of the
 # saved profile. Neither is proof that it owns the running containers.
@@ -47,18 +91,8 @@ cp -R "$work/$project" "$work/copy/"
 )
 curl -fsS "http://$address/catalog.css" | cmp - "$MARKO_APP/public/catalog.css"
 printf 'COMPOSE_PROJECT_NAME=%s\n' "$project" > .env
-mkdir "$work/fail-port"
-export REAL_DOCKER
-REAL_DOCKER=$(command -v docker)
-cat > "$work/fail-port/docker" <<'STUB'
-#!/usr/bin/env bash
-if [[ $* == 'compose port web 8080' ]]; then exit 1; fi
-exec "$REAL_DOCKER" "$@"
-STUB
-chmod +x "$work/fail-port/docker"
-
 # Reuse the same port and fail only after Compose has actually replaced A with B.
-if PATH="$work/fail-port:$PATH" MARKOLENS_PORT="${address##*:}" MARKO_APP="$second" ./install.sh; then
+if PATH="$work/intercept:$PATH" MARKOLENS_PORT="${address##*:}" MARKO_APP="$second" ./install.sh; then
     echo 'Installation unexpectedly succeeded without a port lookup' >&2
     exit 1
 fi

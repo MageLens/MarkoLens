@@ -9,9 +9,11 @@ output=${1:-coverage}
 root=$(dirname "$0")/..
 compose=(docker compose -f "$root/compose.yaml")
 if [[ -n ${MARKO_RUNNER_CONTEXT:-} ]]; then
+    # The demo's parent installer or runner already holds the workflow lock.
     compose+=(-f "$root/demo/compose.yaml")
 else
     source "$root/bin/profile.sh"
+    lock_workflow "$root"
     mode=''
     if [[ -f $root/.runtime/install-profile ]]; then read_profile "$root"; fi
     if [[ $mode == app ]]; then
@@ -30,6 +32,8 @@ else
 fi
 source "$root/bin/checkout.sh"
 verify_checkout "$root"
+# Keep the export rollback traps separate from the caller's lock cleanup.
+(
 mkdir -p -- "$output"
 output=$(cd -- "$output" && pwd -P)
 stage=$(mktemp -d "$output/.markolens.XXXXXXXX")
@@ -76,3 +80,4 @@ for name in "${entries[@]}"; do
 done
 trap 'rm -rf "$stage"' EXIT
 printf 'MarkoLens report written to %s/index.html\n' "$output"
+)

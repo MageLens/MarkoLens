@@ -31,6 +31,8 @@ Run `./bin/run-coverage` to repeat the selected demo with your local tests and a
 
 The last successful installation selects the target in `.runtime/install-profile`. Installing your application replaces the demo selection. An explicit `./install.sh --demo` selects the demo again, even with `MARKO_APP` exported. Save a copy of `coverage/` before switching if you want to compare reports.
 
+Run one installation, coverage run or export at a time per checkout. They share a selection even when you change `COMPOSE_PROJECT_NAME`. A competing command exits with status 1. Wait for the active command to finish and retry. If an interruption leaves `.runtime/workflow.lock` behind, check that no command or Docker operation is still active in this checkout before running `rmdir .runtime/workflow.lock`.
+
 A failed installation keeps the previous selection. Once Compose starts replacing the web container, the same URL can serve a different application. If installation fails at that point, `./bin/run-coverage` and `./bin/report` block that project's session until you successfully rerun `./install.sh` with the intended application and Compose project.
 
 If an older profile lacks the target or application project name, rerun the installer to make the selection explicit. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.

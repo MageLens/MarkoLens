@@ -152,6 +152,41 @@ test('reinstall preserves changes to the downloaded suite and the previous selec
 
 const coverage = './bin/run-coverage';
 
+test('a busy checkout rejects competing installers, coverage and exports before any external commands', t => {
+    const p = project(t);
+    assert.equal(p.run([]).status, 0);
+    const before = fs.readFileSync(p.profile, 'utf8');
+    const lock = path.join(p.root, '.runtime/workflow.lock');
+    fs.mkdirSync(lock);
+    p.clear();
+    for (const [command, args] of [['./install.sh', []], ['./install.sh', ['--demo']], [coverage, []], ['./bin/report', []]]) {
+        const result = p.run(args, command, { COMPOSE_PROJECT_NAME: 'another-project' });
+        assert.equal(result.status, 1, command);
+        assert.match(result.stderr, /workflow\.lock.*active install/);
+        assert.ok(fs.statSync(lock).isDirectory());
+    }
+    assert.equal(p.run(['--help'], coverage).status, 0);
+    assert.equal(p.run(['--help']).status, 0);
+    assert.equal(p.commands(), '');
+    assert.equal(fs.readFileSync(p.profile, 'utf8'), before);
+    assert.equal(fs.existsSync(path.join(p.root, 'coverage')), false);
+    fs.rmdirSync(lock);
+});
+
+test('failed export releases the workflow lock and preserves the previous report', t => {
+    const p = project(t);
+    assert.equal(p.run([]).status, 0);
+    const output = path.join(p.root, 'coverage');
+    fs.mkdirSync(output);
+    fs.writeFileSync(path.join(output, 'index.html'), 'previous report');
+    const result = p.run([], './bin/report', { FAIL_AT: ':/output report' });
+    assert.equal(result.status, 1);
+    assert.deepEqual(fs.readdirSync(output), ['index.html']);
+    assert.equal(fs.readFileSync(path.join(output, 'index.html'), 'utf8'), 'previous report');
+    assert.equal(p.run([], './bin/report').status, 0);
+    assert.equal(fs.existsSync(path.join(p.root, '.runtime/workflow.lock')), false);
+});
+
 test('another checkout cannot install, advertise or export the same Compose project', t => {
     const p = project(t);
     const env = { OWNER: path.join(p.root, 'other checkout'), COMPOSE_PROJECT_NAME: 'shared' };
