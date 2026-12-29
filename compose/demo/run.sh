@@ -40,7 +40,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$MARKO_APP/database"
+# Docker cannot create a nested tmpfs mount point inside the read-only /app bind.
+# Keep both mount points empty until discovery has selected a suite.
+mkdir -p "$MARKO_APP"/{database,storage}
 # The demo uses the CLI from our Core-compatible lock, never the sample project's standalone binary.
 mkdir -p "$MARKO_RUNNER_CONTEXT/.runtime/template-package"
 cp report/package{,-lock}.json "$MARKO_RUNNER_CONTEXT/"
@@ -53,7 +55,7 @@ docker build --target core --output "type=local,dest=$MARKO_RUNNER_CONTEXT/.runt
 }
 
 run_demo() {
-mkdir -p "$MARKO_APP"/{app,public,storage,database} .runtime/composer-cache
+mkdir -p "$MARKO_APP"/{app,public} .runtime/composer-cache
 cp -R demo/config "$MARKO_APP/"
 cp -R "$MARKO_SUITE/fixtures/example" "$MARKO_APP/app/"
 cp "$MARKO_SUITE/fixtures/public/drafts.js" "$MARKO_APP/public/"
@@ -71,7 +73,6 @@ fi
 "${compose[@]}" exec -T runner node /opt/magelens/browser-smoke.cjs
 if [[ $runner == cypress ]]; then
     "${compose[@]}" exec -T runner node /opt/magelens/regressions/run.cjs /app/database
-
 fi
 "${compose[@]}" exec -T web php vendor/bin/marko db:migrate --generate --no-interaction
 MARKO_EDITOR_PASSWORD=$("${compose[@]}" exec -T web php -r 'echo bin2hex(random_bytes(24));')

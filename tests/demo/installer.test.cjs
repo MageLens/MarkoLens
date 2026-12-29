@@ -51,7 +51,10 @@ fi
 echo "$MARKO_APP | docker $*" >> "$LOG"
 if [[ -n \${FAIL_AT:-} && $* == *"$FAIL_AT"* ]]; then exit 1; fi
 case "$*" in
-    *discovery.yaml*) if [[ \${EMPTY_SUITE:-} == 1 ]]; then exit 3; fi ;;
+    *discovery.yaml*)
+        [[ -d "$MARKO_APP/storage" && -d "$MARKO_APP/database" ]] || exit 81
+        [[ ! -e "$MARKO_APP/app" && ! -e "$MARKO_APP/config" && ! -e "$MARKO_APP/composer.json" ]] || exit 82
+        if [[ \${EMPTY_SUITE:-} == 1 ]]; then exit 3; fi ;;
     *'config --environment') echo "COMPOSE_PROJECT_NAME=\${COMPOSE_PROJECT_NAME:-default-project}" ;;
     'compose port web 8080') echo 127.0.0.1:8123 ;;
     *'exec -T web php /opt/markolens/report.php') echo "export from $COMPOSE_PROJECT_NAME" >> "$LOG" ;;
