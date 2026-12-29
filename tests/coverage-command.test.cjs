@@ -38,7 +38,11 @@ for (const runner of ['cypress', 'playwright']) {
         write('nested/keep' + suffix, 'throw Error()');
         const result = select();
         assert.equal(result.status, 0, result.stderr);
-        assert.deepEqual(read('selection.json'), { schema: 1, runner, specs: ['nested/keep' + suffix] });
+        const {id, digest, projects, ...selection} = read('selection.json');
+        assert.deepEqual(selection, { schema: 1, runner, specs: ['nested/keep' + suffix] });
+        assert.match(digest, /^[0-9a-f]{64}$/);
+        assert.ok(id);
+        if (runner === 'playwright') assert.deepEqual(projects, [{name: '', specs: selection.specs}]);
     });
 }
 
@@ -77,4 +81,9 @@ test('vendor settings, exclusions and required hits reach the exported JavaScrip
     assert.equal(read('coverage-summary.json').javascript.totals.covered, 1);
     write('coverage.config.json', JSON.stringify({ vendorRoots: ['vendor/no/package'] }));
     assert.match(prepare().stderr, /Missing vendor coverage root/);
+});
+
+test('the standalone installer and coverage entry points follow the shared command contract', () => {
+    const load = require('node:module').createRequire(path.join(compose, 'report/package.json'));
+    load('@magelens/core/coverage-command/v1/contract').checkAdapter(compose);
 });

@@ -5,8 +5,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/checkout.sh"
 
 lock_workflow() {
-    mkdir -p "$1/.runtime"
-    core_acquire_workflow_lock "$1/.runtime/workflow.lock"
+    core_lock_checkout "$1"
 }
 
 no_installation() {
@@ -51,18 +50,14 @@ export_instructions() {
 # Keep the adapter settings and the Core profile in one atomic selection.
 # Only the first line belongs to MarkoLens. Core validates the rest.
 read_profile() {
-    local root=$1 profile=$1/.runtime/install-profile settings payload
+    core_read_profile "$1/.runtime/install-profile" '' '' extended || no_installation
+    adapter_profile_settings "$1"
+}
+
+adapter_profile_settings() {
+    local root=${1:-.} settings=$CORE_SETTINGS
     local app='^v2 app ([a-z0-9][a-z0-9_-]*) ([^ ]+)$'
     local demo='^v2 demo (twig|latte) ([0-9a-f]{40})$'
-    [[ -f $profile && ! -L $profile ]] || no_installation
-    IFS= read -r settings < "$profile" || no_installation
-    payload=$(mktemp "$root/.runtime/profile.XXXXXXXX")
-    if ! tail -n +2 "$profile" > "$payload" || ! core_read_profile "$payload" ||
-       ! { printf '%s\n' "$settings"; cat "$payload"; } | cmp -s - "$profile"; then
-        rm -f -- "$payload"
-        no_installation
-    fi
-    rm -- "$payload"
     if [[ $CORE_SESSION == external && $settings =~ $app ]]; then
         mode=app project=${BASH_REMATCH[1]} address=${BASH_REMATCH[2]} target=$CORE_TARGET
         valid_address "$address" || no_installation
@@ -74,18 +69,13 @@ read_profile() {
         fi
     elif [[ $CORE_KIND == demo && $settings =~ $demo ]]; then
         mode=demo driver=${BASH_REMATCH[1]} revision=${BASH_REMATCH[2]} runner=$CORE_RUNNER
+        CORE_REMEDY="Rerun ./install.sh --demo --$driver --${CORE_REQUESTED_RUNNER:-$runner}."
         [[ $CORE_TARGET == "$(cd "$root" && pwd -P)" ]] || no_installation
     else
         no_installation
     fi
 }
 
-save_profile() (
-    local pending
-    [[ ! -d .runtime/install-profile ]] || no_installation
-    pending=$(mktemp -d .runtime/profile.XXXXXXXX)
-    trap 'rm -rf -- "$pending"' EXIT
-    core_save_profile "$pending/core" "$2" "$3" "$4" "$5"
-    { printf 'v2 %s\n' "$1"; cat "$pending/core"; } > "$pending/selection"
-    mv "$pending/selection" .runtime/install-profile
-)
+save_profile() {
+    core_save_profile .runtime/install-profile "$2" "$3" "$4" "$5" "v2 $1"
+}

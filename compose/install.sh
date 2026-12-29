@@ -11,25 +11,25 @@ usage() {
     echo '       ./install.sh --demo [--twig | --latte] [--cypress | --playwright]'
 }
 
-driver='' options=()
-for flag in "$@"; do
-    case "$flag" in
-        --help|-h) usage; exit 0 ;;
-        --demo|--cypress|--playwright) options+=("$flag") ;;
-        --twig|--latte)
-            if [[ -n $driver && $driver != "${flag#--}" ]]; then usage >&2; exit 2; fi
-            driver=${flag#--} ;;
-        *) usage >&2; exit 2 ;;
-    esac
-done
-
-if [[ -z ${MARKO_APP:-} && " ${options[*]-} " != *' --demo '* ]]; then usage >&2; exit 2; fi
+case ${1:-} in --help|-h) usage; exit 0 ;; esac
 source bin/profile.sh
-core_install_options ${options[@]+"${options[@]}"} || { usage >&2; exit 2; }
+driver=''
+adapter_usage() { usage; }
+adapter_option() {
+    case "$1" in
+        --twig|--latte)
+            [[ -z $driver || $driver == "${1#--}" ]] || return 1
+            driver=${1#--} ;;
+        *) return 1 ;;
+    esac
+}
+CORE_INSTALL_FLAGS='demo cypress playwright'
+CORE_DEFAULT_RUNNER=cypress
+core_installation_command "$@"
 if [[ $CORE_KIND == demo ]]; then
     exec ./bin/install-demo "${driver:-twig}" "$CORE_RUNNER"
 fi
-if [[ -n $driver || ${#options[@]} != 0 ]]; then usage >&2; exit 2; fi
+if [[ -z ${MARKO_APP:-} || -n $driver || $CORE_EXPLICIT_RUNNER != 0 ]]; then usage >&2; exit 2; fi
 validate_application "$MARKO_APP"
 lock_workflow .
 core_docker_preflight

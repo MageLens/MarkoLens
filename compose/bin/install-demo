@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 source bin/profile.sh
 driver=$1 runner=$2
 case "$driver" in twig|latte) ;; *) exit 2 ;; esac
-case "$runner" in cypress) suite=Cypress ;; playwright) suite=Playwright ;; *) exit 2 ;; esac
+suite=$(core_runner_name "$runner")
 revision=$(cat demo/samples.commit)
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid sample commit' >&2; exit 1; }
 

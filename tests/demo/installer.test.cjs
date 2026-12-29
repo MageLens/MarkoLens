@@ -86,7 +86,7 @@ test('the demo and report lock Istanbul to the same tagged Core archive', () => 
     const { packages } = require('../../compose/report/package-lock.json');
     const core = packages['node_modules/@magelens/core'];
     assert.equal(core.resolved, manifest.dependencies['@magelens/core']);
-    assert.equal(core.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + core.version);
+    assert.equal(core.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/' + fs.readFileSync(path.join(__dirname, '../../compose/bin/checkout.sh'), 'utf8').match(/^core_revision=([a-f0-9]{40})$/m)[1]);
     assert.match(core.integrity, /^sha512-/);
     assert.equal(manifest.dependencies['istanbul-lib-coverage'], core.peerDependencies['istanbul-lib-coverage']);
     assert.equal(packages['node_modules/istanbul-lib-coverage'].version, core.peerDependencies['istanbul-lib-coverage']);
@@ -131,7 +131,7 @@ test('reject ambiguous choices and non-demo flags before any downloads', t => {
     const p = project(t);
     for (const args of [['--demo', '--latte', '--twig'], ['--demo', '--playwright', '--cypress'],
         ['--latte'], ['--playwright'], ['--unknown']]) {
-        assert.equal(p.run(args).status, 2);
+        assert.equal(p.run(args).status, args.length === 1 && ['--latte', '--playwright'].includes(args[0]) ? 2 : 1);
     }
     assert.equal(p.commands(), '');
 });
@@ -322,7 +322,7 @@ for (const [driver, runner, other] of [['twig', 'cypress', 'playwright'], ['latt
             assert.equal(result.status, 0, result.stderr);
             assert.match(result.stdout, new RegExp('Running ' + runner + ' on Marko Admin Panel', 'i'));
             if (args.length) assert.match(result.stdout, /ignores MARKO_APP/);
-            assert.match(p.commands(), /\.runtime\/coverage\.[^/]+\/app \| docker .*runner node - .*selection\.json --/);
+            assert.match(p.commands(), /\.runtime\/coverage\.[^/]+\/app \| docker .*runner node - .*selection\.json$/m);
             assert.ok(!p.commands().includes(p.app));
             assert.doesNotMatch(p.commands(), /git /);
         }
@@ -359,7 +359,7 @@ test('rejects a mismatched or malformed Core selection before any services', t =
 
 test('failed demo and application installs preserve the last successful selection', t => {
     const p = project(t);
-    for (const [first, second, failAt] of [[[], ['--demo'], 'selection.json --'], [['--demo'], [], 'port web 8080']]) {
+    for (const [first, second, failAt] of [[[], ['--demo'], 'exec -T -w /workspace/suite -e MARKO_EDITOR_PASSWORD runner node -'], [['--demo'], [], 'port web 8080']]) {
         assert.equal(p.run(first).status, 0);
         const before = fs.readFileSync(p.profile, 'utf8');
         assert.equal(p.run(second, './install.sh', { FAIL_AT: failAt }).status, 1);

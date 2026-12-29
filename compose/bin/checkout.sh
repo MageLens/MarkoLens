@@ -4,8 +4,9 @@
 
 # The standalone installer needs Core before it builds any project images.
 # Share MageLens's cache and verify the npm lock's SHA-512 before sourcing code.
-core_version=0.12.0
-core_sha512=f10b649b6cbede5f415f1df6c2af8b8964ed29788cdd1e18767b8d1ca9398ff3eff42e51a7c2731d00de4377b1c9ab4fe9af2014a95717c67f963013c4e3bc5a
+core_version=0.13.0
+core_revision=af09d9eafc3f9c26169380066d27d5a512467e7a
+core_sha512=5a37aa6e3b2993653dfdf7f249e3bc1c97fb5b67b9ceb2622d4b5aef4d96b42690433cdb1ee789af582f1af5c6a0ea4f9a6deeb8b6eab6e919c277d9bc37d977
 
 load_compose_project() {
     local cache="${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core" archive temporary='' digest script
@@ -14,7 +15,7 @@ load_compose_project() {
         mkdir -p "$cache"
         temporary=$(mktemp "$cache/download.XXXXXXXX")
         if ! curl -fsSL --retry 2 --max-time 60 -o "$temporary" \
-            "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v$core_version"; then
+            "https://codeload.github.com/MageLens/Core/tar.gz/$core_revision"; then
             rm -- "$temporary"
             return 1
         fi
@@ -26,8 +27,8 @@ load_compose_project() {
         return 1
     fi
     if [[ -n $temporary ]]; then mv "$temporary" "$archive"; fi
-    script=$(tar -xOzf "$archive" "Core-$core_version/compose-project/v1/index.sh" \
-        "Core-$core_version/coverage-command/v1/command.sh")
+    script=$(tar -xOzf "$archive" "Core-$core_revision/compose-project/v1/index.sh" \
+        "Core-$core_revision/coverage-command/v1/command.sh")
     source /dev/stdin <<< "$script"
 }
 
