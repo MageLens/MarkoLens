@@ -71,23 +71,13 @@ function verifyReport (directory, engine) {
     return summary;
 }
 
-const percent = ({ covered, total }) => (100 * covered / total).toFixed(2) + '%';
-
-function badge (output, name, label, metric) {
-    const value = percent(metric);
-    const width = Math.max(82, 16 + 7 * label.length);
-    const color = metric.covered / metric.total >= 0.9 ? '#146c58' : '#98580a';
-    fs.writeFileSync(path.join(output, name + '.svg'), `<svg xmlns="http://www.w3.org/2000/svg" width="${width + 67}" height="20" role="img" aria-label="${label} ${value}">
-<rect width="${width + 67}" height="20" rx="3" fill="#334155"/><path fill="${color}" d="M${width} 0h64q3 0 3 3v14q0 3-3 3h-64z"/>
-<g fill="white" text-anchor="middle" font-family="Verdana,sans-serif" font-size="11"><text x="${width / 2}" y="14">${label}</text><text x="${width + 33}" y="14">${value}</text></g></svg>\n`);
-}
-
 function assemble (input, output, revision) {
     assert.match(revision, /^[0-9a-f]{40}$/);
     const samples = fs.readFileSync(path.join(__dirname, '../../compose/demo/samples.commit'), 'utf8').trim();
     assert.match(samples, /^[0-9a-f]{40}$/);
     const reportRequire = require('node:module').createRequire(path.resolve(__dirname, '../../compose/report/package.json'));
     const { verifyRegressions } = reportRequire('@magelens/core/browser-runner/v1');
+    const { formatRatio: percent, writeCompactBadge: badge } = reportRequire('@magelens/core/shared-coverage/v1');
     const sections = [];
     let shared;
     for (const [engine, label] of Object.entries(engines)) {

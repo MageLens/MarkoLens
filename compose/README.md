@@ -35,7 +35,9 @@ Run one installation, coverage run or export at a time per checkout. They share 
 
 A failed installation keeps the previous selection. Once Compose starts replacing the web container, the same URL can serve a different application. If installation fails at that point, `./bin/run-coverage` and `./bin/report` block that project's session until you successfully rerun `./install.sh` with the intended application and Compose project.
 
-After upgrading, rerun the installer with the intended application or demo to save the new profile. An empty demo suite exits 3 before web startup and keeps the last report. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
+After upgrading, rerun the installer with the intended application or demo to save the new profile. To repair a damaged demo runner, repeat the same demo selection with an explicit `--cypress` or `--playwright`. If the previous target cannot be verified, restore this checkout's verified profile backup before reinstalling.
+
+An empty demo suite exits 3 before web startup and keeps the last report. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
 
 ## Start the coverage server
 

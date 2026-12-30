@@ -25,17 +25,6 @@ valid_address() {
     [[ $1 =~ ^127[.]0[.]0[.]1:([1-9][0-9]{0,4})$ && ${BASH_REMATCH[1]} -le 65535 ]]
 }
 
-# Let Compose resolve the name, including .env and directory defaults.
-resolve_project() {
-    local name
-    name=$("$@" config --environment | sed -n 's/^COMPOSE_PROJECT_NAME=//p') || return 1
-    if [[ ! $name =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
-        echo 'Cannot determine the Compose project. Set COMPOSE_PROJECT_NAME and retry.' >&2
-        return 1
-    fi
-    printf '%s\n' "$name"
-}
-
 require_available() {
     if [[ -e "$1/.runtime/$2.installing" ]]; then
         echo "Application session unavailable for Compose project $2. Rerun COMPOSE_PROJECT_NAME=$2 MARKO_APP=/absolute/project ./install.sh." >&2
@@ -54,25 +43,43 @@ read_profile() {
     adapter_profile_settings "$1"
 }
 
-adapter_profile_settings() {
-    local root=${1:-.} settings=$CORE_SETTINGS
-    local app='^v2 app ([a-z0-9][a-z0-9_-]*) ([^ ]+)$'
+adapter_legacy_session() {
+    local app='^v1 app ([^ ]+) ([^ ]+) (/.*)$'
+    local demo='^v1 demo (twig|latte) ([^ ]+) ([0-9a-f]{40})$'
+    if [[ $1 =~ $app ]]; then
+        CORE_KIND=application CORE_SESSION=external CORE_TARGET=${BASH_REMATCH[3]} CORE_RUNNER=cypress
+        local legacy_project=${BASH_REMATCH[1]} legacy_address=${BASH_REMATCH[2]}
+        core_valid_compose_project "$legacy_project" && valid_address "$legacy_address"
+    elif [[ $1 =~ $demo ]]; then
+        CORE_KIND=demo CORE_SESSION=managed CORE_TARGET=$(pwd -P) CORE_RUNNER=${BASH_REMATCH[2]}
+    else return 1; fi
+}
+
+adapter_session_settings() {
+    local settings=$CORE_SETTINGS
+    local app='^v2 app ([^ ]+) ([^ ]+)$'
     local demo='^v2 demo (twig|latte) ([0-9a-f]{40})$'
     if [[ $CORE_SESSION == external && $settings =~ $app ]]; then
         mode=app project=${BASH_REMATCH[1]} address=${BASH_REMATCH[2]} target=$CORE_TARGET
-        valid_address "$address" || no_installation
+        core_valid_compose_project "$project" && valid_address "$address"
+    elif [[ $CORE_KIND == demo && $settings =~ $demo ]]; then
+        mode=demo driver=${BASH_REMATCH[1]} revision=${BASH_REMATCH[2]} runner=$CORE_RUNNER
+    else return 1; fi
+}
+
+adapter_profile_settings() {
+    local root=${1:-.}
+    adapter_session_settings || no_installation
+    if [[ $mode == app ]]; then
         require_available "$root" "$project"
         validate_application "$target"
         if [[ -n ${MARKO_APP:-} && ! $MARKO_APP -ef $target ]]; then
             echo "MARKO_APP differs from the installed application ($target). Run ./install.sh to switch applications." >&2
             exit 1
         fi
-    elif [[ $CORE_KIND == demo && $settings =~ $demo ]]; then
-        mode=demo driver=${BASH_REMATCH[1]} revision=${BASH_REMATCH[2]} runner=$CORE_RUNNER
-        CORE_REMEDY="Rerun ./install.sh --demo --$driver --${CORE_REQUESTED_RUNNER:-$runner}."
-        [[ $CORE_TARGET == "$(cd "$root" && pwd -P)" ]] || no_installation
     else
-        no_installation
+        CORE_REMEDY="Rerun ./install.sh --demo --$driver --${CORE_REQUESTED_RUNNER:-$runner}."
+        core_assert_target demo "$(cd "$root" && pwd -P)" || no_installation
     fi
 }
 

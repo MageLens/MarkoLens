@@ -77,8 +77,7 @@ if (packages.length) {
     if (config.vendorRoots !== undefined) throw new Error('Choose vendorRoots or MARKOLENS_VENDOR_ROOTS.');
     config.vendorRoots = [...new Set(packages)].map(name => 'vendor/' + name);
 }
-const vendors = vendorRoots('.', config);
-if (vendors.length !== (config.vendorRoots?.length ?? 0)) throw new Error('Missing vendor coverage root');
+const vendors = vendorRoots('.', config, {required: true});
 roots.push(...vendors);
 for (const root of roots) scan(root, file => {
     if (file.endsWith('.php')) php[file] = digest(fs.readFileSync(file));

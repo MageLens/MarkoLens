@@ -26,7 +26,7 @@ else
         export MARKO_APP="$target"
     else
         # A manually started server can be exported without an installer profile.
-        project=$(resolve_project "${compose[@]}")
+        project=$(core_compose_environment_project "${compose[@]}")
         require_available "$root" "$project"
     fi
     export COMPOSE_PROJECT_NAME="$project"

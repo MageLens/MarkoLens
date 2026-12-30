@@ -3,7 +3,7 @@
   "private": true,
   "license": "Elastic-2.0",
   "dependencies": {
-    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.13.0",
+    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/e95b5c5eb1a8a0e8c8001bd0f9938fcf4e35e671",
     "istanbul-lib-coverage": "3.2.2"
   },
   "devDependencies": {

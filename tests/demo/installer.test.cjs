@@ -84,12 +84,13 @@ esac
     };
 }
 
-test('the demo and report lock Istanbul to the same tagged Core archive', () => {
+test('the demo and report lock Istanbul to the same immutable Core archive', () => {
     const manifest = require('../../compose/report/package.json');
     const { packages } = require('../../compose/report/package-lock.json');
     const core = packages['node_modules/@magelens/core'];
     assert.equal(core.resolved, manifest.dependencies['@magelens/core']);
-    assert.equal(core.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + core.version);
+    assert.equal(core.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/' +
+        fs.readFileSync(path.resolve(__dirname, '../../compose/bin/checkout.sh'), 'utf8').match(/^core_revision=([a-f0-9]{40})$/m)[1]);
     assert.match(core.integrity, /^sha512-/);
     assert.equal(manifest.dependencies['istanbul-lib-coverage'], core.peerDependencies['istanbul-lib-coverage']);
     assert.equal(packages['node_modules/istanbul-lib-coverage'].version, core.peerDependencies['istanbul-lib-coverage']);
@@ -411,4 +412,25 @@ test('report restores the installed application and project and rejects conflict
     assert.equal(report.status, 0, report.stderr);
     assert.ok(p.commands().includes(p.app + ' | docker compose'));
     assert.match(p.commands(), /export from custom-b/);
+});
+
+test('demo recovery requires a local target and never overwrites an unrecognized owner', t => {
+    const p = project(t);
+    assert.equal(p.run(['--demo']).status, 0);
+    const saved = fs.readFileSync(p.profile, 'utf8');
+    for (const record of [saved.replace(fs.realpathSync(p.root), p.app), saved + 'another target\n', 'corrupt\n']) {
+        fs.writeFileSync(p.profile, record);
+        p.clear();
+        assert.equal(p.run(['--demo', '--playwright']).status, 1);
+        assert.equal(p.commands(), '');
+        assert.equal(fs.readFileSync(p.profile, 'utf8'), record);
+    }
+    fs.writeFileSync(p.profile, saved.replace('cypress', 'broken'));
+    assert.equal(p.run([], coverage).status, 1);
+    assert.equal(p.run(['--demo']).status, 1, 'a damaged selection requires an explicit runner');
+    assert.equal(p.run(['--demo', '--playwright']).status, 0);
+    assert.equal(p.run(['--runner=playwright'], coverage).status, 0);
+    fs.writeFileSync(p.profile, 'v1 demo twig playwright ' + p.pin + '\n');
+    assert.equal(p.run(['--demo', '--cypress']).status, 0);
+    assert.equal(p.run(['--runner=cypress'], coverage).status, 0);
 });
