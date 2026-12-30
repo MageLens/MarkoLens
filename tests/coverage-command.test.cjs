@@ -38,11 +38,17 @@ for (const runner of ['cypress', 'playwright']) {
         write('nested/keep' + suffix, 'throw Error()');
         const result = select();
         assert.equal(result.status, 0, result.stderr);
-        const {id, digest, projects, ...selection} = read('selection.json');
-        assert.deepEqual(selection, { schema: 1, runner, specs: ['nested/keep' + suffix] });
+        const {id, digest, ...selection} = read('selection.json');
+        const specs = ['nested/keep' + suffix];
+        const expected = { schema: 1, runner, specs };
+        if (runner === 'playwright') {
+            expected.rootDir = '.';
+            expected.tags = [];
+            expected.projects = [{name: '', testDir: '.', specs}];
+        }
+        assert.deepEqual(selection, expected);
         assert.match(digest, /^[0-9a-f]{64}$/);
         assert.ok(id);
-        if (runner === 'playwright') assert.deepEqual(projects, [{name: '', specs: selection.specs}]);
     });
 }
 
