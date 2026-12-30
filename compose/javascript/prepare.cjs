@@ -21,12 +21,18 @@ const captureTransport = template.statement(`
     (globalThis.__markolens__ ??= {}).transport ??= (${capture})(globalThis, %%hoisted%%);
 `);
 
+const excluded = require('@magelens/core/coverage-command/v1/config').sourceExclusion({
+    directories: ['test', 'tests', '__tests__', 'node_modules', 'vendor'],
+    script: /\.m?js$/, testSuffix: true, supportTrees: true
+});
+
 function visit (root, accept) {
     for (const entry of fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-        if (entry.name.startsWith('.') || /^(?:tests?|__tests__|node_modules|vendor|cypress|playwright)$/i.test(entry.name)) continue;
+        const name = entry.name.toLowerCase();
+        if (name.startsWith('.') || excluded(name + '/')) continue;
         const path = root + '/' + entry.name;
         if (entry.isDirectory()) visit(path, accept);
-        else if (entry.isFile() && !/\.(?:test|spec|cy)\.m?js$/i.test(path)) accept(path);
+        else if (entry.isFile() && !excluded(name)) accept(path);
     }
 }
 
