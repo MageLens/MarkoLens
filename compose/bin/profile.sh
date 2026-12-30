@@ -22,7 +22,7 @@ validate_application() {
 }
 
 valid_address() {
-    [[ $1 =~ ^127[.]0[.]0[.]1:([1-9][0-9]{0,4})$ && ${BASH_REMATCH[1]} -le 65535 ]]
+    [[ $1 == 127.0.0.1:* ]] && core_valid_port "${1#*:}"
 }
 
 require_available() {
