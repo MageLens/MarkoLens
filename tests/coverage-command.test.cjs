@@ -11,6 +11,8 @@ const { spawnSync } = require('node:child_process');
 const { hash } = require('node:crypto');
 
 const compose = path.resolve(__dirname, '../compose');
+const load = require('node:module').createRequire(path.join(compose, 'report/package.json'));
+const { isCoverageId } = load('@magelens/core/browser-suite/v1/browser');
 function fixture (t) {
     const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'marko-scope-')));
     t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
@@ -18,7 +20,7 @@ function fixture (t) {
         fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
         fs.writeFileSync(path.join(cwd, file), content);
     };
-    const read = file => JSON.parse(fs.readFileSync(path.join(cwd, file)));
+    const read = load('@magelens/core/shared-coverage/v1/data').jsonReader(cwd);
     const run = (args, input, vendors = '') => spawnSync(process.execPath, args, {
         cwd, input, encoding: 'utf8',
         env: { ...process.env, MARKOLENS_VENDOR_ROOTS: vendors, NODE_PATH: path.join(compose, 'report/node_modules') }
@@ -115,12 +117,11 @@ test('instrumented scripts publish independent observation IDs with a local cryp
         require('node:vm').runInNewContext(script, page);
         assert.equal(page.ready, true);
         assert.equal(snapshots[i].file, asset);
-        assert.match(snapshots[i].id, /^[a-f0-9]{32}$/);
+        assert.ok(isCoverageId(snapshots[i].id));
     }
     assert.notEqual(snapshots[0].id, snapshots[1].id);
 });
 
 test('the standalone installer and coverage entry points follow the shared command contract', () => {
-    const load = require('node:module').createRequire(path.join(compose, 'report/package.json'));
     load('@magelens/core/coverage-command/v1/contract').checkAdapter(compose);
 });

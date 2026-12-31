@@ -13,13 +13,9 @@ function project (t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'markolens-install-'));
     t.after(() => fs.rmSync(root, { force: true, recursive: true }));
     const compose = path.resolve(__dirname, '../../compose');
-    for (const entry of ['install.sh', 'demo', 'bin']) {
-        fs.cpSync(path.join(compose, entry), path.join(root, entry), { recursive: true });
-    }
-    fs.mkdirSync(path.join(root, 'report'));
-    for (const file of ['package.json', 'package-lock.json']) {
-        fs.copyFileSync(path.join(compose, 'report', file), path.join(root, 'report', file));
-    }
+    const load = require('node:module').createRequire(path.join(compose, 'report/package.json'));
+    const { copyFixtureFiles } = load('@magelens/core/coverage-command/v1/contract');
+    copyFixtureFiles(compose, root, ['install.sh', 'demo', 'bin', 'report/package.json', 'report/package-lock.json']);
     const app = path.join(root, 'test project');
     for (const dir of ['public', 'storage', 'vendor']) fs.mkdirSync(path.join(app, dir), { recursive: true });
     fs.writeFileSync(path.join(app, 'vendor/autoload.php'), '');

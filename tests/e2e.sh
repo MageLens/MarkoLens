@@ -498,12 +498,30 @@ JS
             diff -ru "$work/saved" "$work/report"
             cp "$work/fixture/$path" "$MARKO_APP/$path"
         done
-        # Reject a stale map even when the number of counters is unchanged.
+        # A corrupt observation on disk must not replace the last complete report.
+        snapshots=storage/markolens/snapshots.jsonl
         "${compose[@]}" exec -T web node -e '
+            const fs = require("node:fs");
+            const file = process.argv[1];
+            fs.copyFileSync(file, file + ".saved");
+            const row = JSON.parse(fs.readFileSync(file, "utf8").split("\n", 1)[0]);
+            row[1] += "\n";
+            fs.appendFileSync(file, JSON.stringify(row) + "\n");
+        ' "$snapshots"
+        if "$report" "$work/report" >"$work/log" 2>&1; then
+            echo 'Accepted a corrupt JavaScript observation ID' >&2
+            exit 1
+        fi
+        grep -F 'Unexpected JavaScript snapshot' "$work/log"
+        diff -ru "$work/saved" "$work/report"
+        "${compose[@]}" exec -T web mv "$snapshots.saved" "$snapshots"
+
+        # Reject a stale map even when the number of counters is unchanged.
+        "${compose[@]}" exec -T -e NODE_PATH=/opt/node_modules web node -e '
             const fs = require("node:fs");
             const file = "storage/markolens/istanbul.json";
             fs.copyFileSync(file, file + ".saved");
-            const scripts = JSON.parse(fs.readFileSync(file));
+            const scripts = require("@magelens/core/shared-coverage/v1/data").readJson(file);
             scripts["public/fee.js"].statementMap[0].start.line++;
             fs.writeFileSync(file, JSON.stringify(scripts));'
         if "$report" "$work/report" >"$work/log" 2>&1; then

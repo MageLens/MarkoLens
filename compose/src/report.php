@@ -7,8 +7,10 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
 use MarkoLens\{Coverage, JavaScript, PhpCoverage};
 
+require_once '/opt/php-coverage/index.php';
 require __DIR__ . '/PhpCoverage.php';
 require __DIR__ . '/JavaScript.php';
 require __DIR__ . '/Coverage.php';
@@ -19,12 +21,12 @@ set_exception_handler(static function (Throwable $error): never {
 });
 
 $dir = 'storage/markolens';
-$files = json_decode(file_get_contents("$dir/inventory.json"), true, flags: JSON_THROW_ON_ERROR);
+$files = Php\readJson("$dir/inventory.json");
 $records = fopen("$dir/hits.jsonl", 'r');
 if (!flock($records, LOCK_SH)) {
     throw new RuntimeException('Cannot lock template hits');
 }
-$inventory = json_decode(file_get_contents("$dir/application.json"), true, flags: JSON_THROW_ON_ERROR);
+$inventory = Php\readJson("$dir/application.json");
 $merged = [];
 $requests = 0;
 while (($record = fgets($records)) !== false) {

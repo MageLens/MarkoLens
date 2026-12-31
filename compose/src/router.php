@@ -7,9 +7,12 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
 use MarkoLens\{Coverage, JavaScript, PhpCoverage};
 
-$inventory = json_decode(file_get_contents('storage/markolens/application.json'), true, flags: JSON_THROW_ON_ERROR);
+require_once '/opt/php-coverage/index.php';
+
+$inventory = Php\readJson('storage/markolens/application.json');
 $path = rawurldecode(explode('?', $_SERVER['REQUEST_URI'], 2)[0]);
 if ($path === '/__markolens/javascript') {
     require __DIR__ . '/JavaScript.php';

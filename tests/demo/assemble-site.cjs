@@ -6,15 +6,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const reportRequire = require('node:module').createRequire(path.resolve(__dirname, '../../compose/report/package.json'));
+const { readJson, directoryData } = reportRequire('@magelens/core/shared-coverage/v1/data');
+
 const engines = { twig: 'Twig', latte: 'Latte' };
 const runners = { cypress: 'Cypress', playwright: 'Playwright' };
 const templates = ['auth/login', 'dashboard/index', 'layout/base', 'partials/flash', 'partials/sidebar'];
 
 function verifyReport (directory, engine) {
     const read = name => fs.readFileSync(path.join(directory, name), 'utf8');
-    const summary = JSON.parse(read('coverage-summary.json'));
+    const summary = readJson(path.join(directory, 'coverage-summary.json'));
     const overview = read('index.html');
-    const data = JSON.parse(overview.match(/<script type="application\/json" id="coverage-data">(.+?)<\/script>/)[1]);
+    const data = directoryData(overview);
     const files = templates.map(name => `vendor/marko/admin-panel-${engine}/resources/views/${name}.${engine}`);
     assert.deepEqual(Object.keys(summary.files).sort(), files);
     const total = engine === 'twig' ? 22 : 21;
@@ -59,7 +62,7 @@ function verifyReport (directory, engine) {
         const link = `combined/language-${key}.html`;
         assert.ok(overview.includes(`href="${link}"`));
         const page = read(link);
-        const view = JSON.parse(page.match(/<script type="application\/json" id="coverage-data">(.+?)<\/script>/)[1]);
+        const view = directoryData(page);
         assert.deepEqual(view.files.map(file => file.path).sort(), Object.keys(scope.files).sort());
         const hits = key === 'js' ? script.counters.filter(unit => unit.kind === 'Statement').map(unit => unit.hits)
             : Object.values(scope.files).flatMap(file => Object.values(file.lines));
@@ -75,7 +78,6 @@ function assemble (input, output, revision) {
     assert.match(revision, /^[0-9a-f]{40}$/);
     const samples = fs.readFileSync(path.join(__dirname, '../../compose/demo/samples.commit'), 'utf8').trim();
     assert.match(samples, /^[0-9a-f]{40}$/);
-    const reportRequire = require('node:module').createRequire(path.resolve(__dirname, '../../compose/report/package.json'));
     const { verifyRegressions } = reportRequire('@magelens/core/browser-runner/v1');
     const { formatRatio: percent, writeCompactBadge: badge } = reportRequire('@magelens/core/shared-coverage/v1');
     const sections = [];
@@ -87,7 +89,7 @@ function assemble (input, output, revision) {
             const name = `${engine}-${runner}`;
             const directory = path.join(input, name);
             if (runner === 'cypress') {
-                verifyRegressions(JSON.parse(fs.readFileSync(path.join(directory, 'cypress-runner-results.json'), 'utf8')));
+                verifyRegressions(readJson(path.join(directory, 'cypress-runner-results.json')));
             }
             const summary = verifyReport(directory, engine);
             if (baseline) assert.deepEqual(summary, baseline, `Runner coverage differs for ${engine}`);

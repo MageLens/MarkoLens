@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace MarkoLens;
 
+use MageLens\Core\PhpCoverage\V1 as Php;
 use RuntimeException;
 
 final class JavaScript
@@ -28,7 +29,7 @@ final class JavaScript
         $id = $data['id'] ?? null;
         $values = $data['counters'] ?? null;
         if (strlen($input) > 4_194_304 || !is_string($file) || !isset($inventory['assets'][$file])
-            || !is_string($id) || !preg_match('/^[0-9a-f]{32}$/D', $id)
+            || !Php\validId($id)
             || !is_array($values) || !array_is_list($values) || count($values) !== $inventory['assets'][$file]['count']
             || array_any($values, static fn($n) => !is_int($n) || $n < 0 || $n > 9007199254740991)) {
             http_response_code(400);
@@ -66,7 +67,7 @@ final class JavaScript
         $offset = 0;
         while (($record = fgets($records)) !== false) {
             [$file, $id, $values] = json_decode($record, true, flags: JSON_THROW_ON_ERROR);
-            if (!isset($assets[$file]) || count($values) !== $assets[$file]['count']) {
+            if (!Php\validId($id) || !isset($assets[$file]) || count($values) !== $assets[$file]['count']) {
                 throw new RuntimeException('Unexpected JavaScript snapshot');
             }
             $pages[$file][$id][] = $offset;

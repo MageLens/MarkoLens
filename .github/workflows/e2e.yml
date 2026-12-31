@@ -28,10 +28,9 @@ jobs:
         env:
           COPYRIGHT_BASE: ${{ github.event.pull_request.base.sha }}
       - run: node --test tests/copyright.test.cjs
-      - run: node --test tests/demo/*.test.cjs
       - run: npm ci --prefix compose/javascript --ignore-scripts
       - run: npm ci --prefix compose/report --ignore-scripts
-      - run: node --test tests/coverage-command.test.cjs
+      - run: node --test tests/demo/*.test.cjs tests/coverage-command.test.cjs
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
