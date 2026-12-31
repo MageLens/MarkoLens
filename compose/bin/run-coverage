@@ -6,8 +6,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-fail() { echo "$*" >&2; exit 1; }
-
 adapter_usage() {
     cat <<'HELP'
 Usage: ./bin/run-coverage [--runner=cypress|playwright]

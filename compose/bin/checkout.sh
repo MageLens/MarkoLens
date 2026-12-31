@@ -3,8 +3,8 @@
 # License: see LICENSE in the repository root.
 
 core_version=0.14.0
-core_revision=acea312c62c3e48dde3d8de6682e3e83902c64f0
-core_sha512=16d5d30df074d8666eb46c33347523896addad914938765357940ec185142b84f1d5802744528c7882ad7c878d17a567bbf61a9e6e418ae1c9450905d7df3d60
+core_revision=5fd6489ee7d7201f079dec8f8c13b3907f03f3c6
+core_sha512=395449138922bf64eaf2f0659d2a35ca7a4eb78b76de67f84f28c364db2c0dd9b5ed3e1d43bb13c0534bb40f99f81c9a2aa04f735ac1e727955c9a3e05213468
 
 verify_checkout() {
     core_verify_compose_containers "$1"
@@ -14,9 +14,9 @@ load_compose_project() {
     local loader_sha512 loader_file loader checksum
     # Pin the first shell module independently so even the configuration reader
     # can run before installation. Source only the exact text that was verified.
-    loader_sha512=4067ffa11058faf4e0c4bc170ca0a90387e7bfc1570fd45278c0b37fc9d14892e26c701e69f20a2581fc1249e638e6347a0717624ef36075319d31a8dd1cab6f
+    loader_sha512=ab3bfe5a4adfd98048ebd90ca1a46d41e685112c11843bcdcedb270f6edb96b7e32df4db715afb3f1b20e6380dc19ddd75f62864f1563bbbc0b7e63d98680954
     loader_file="${XDG_CACHE_HOME:-$HOME/.cache}/magelens/bootstrap/$loader_sha512"
-    loader=$(cat "$loader_file" 2>/dev/null || curl -fsSL --retry 2 --max-time 60 "https://raw.githubusercontent.com/MageLens/Core/acea312c62c3e48dde3d8de6682e3e83902c64f0/dependency-config/v1/index.sh") &&
+    loader=$(cat "$loader_file" 2>/dev/null || curl -fsSL --retry 2 --max-time 60 "https://raw.githubusercontent.com/MageLens/Core/5fd6489ee7d7201f079dec8f8c13b3907f03f3c6/dependency-config/v1/index.sh") &&
         checksum=$(openssl dgst -sha512 <<< "$loader") &&
         [[ ${checksum##* } == "$loader_sha512" ]] &&
         source /dev/stdin <<< "$loader" &&

@@ -28,12 +28,6 @@ const guide = [
     'PHP counts executable lines. JavaScript statements and template expressions count on their starting lines.',
     'Each source line counts once. Directory totals include every file below the directory.'
 ];
-const lineMap = file => ({
-    lines: new Map(Object.entries(file.lines).map(([number, hits]) => [Number(number), { hits }]))
-});
-const metricCell = ({ covered, total }) => ({ metric: core.metric(covered, total) });
-const heading = label => ({ label, span: 3 });
-
 // Core consumes a synchronous iterable. Read one document at a time even for large bundles.
 function* lines () {
     const buffer = Buffer.alloc(65536);
@@ -65,43 +59,10 @@ function* snapshots () {
     }
 }
 
-function counterTable (counters) {
-    if (!counters?.length) return '';
-    const content = core.render('table', {
-        headings: ['Unit', 'Name', 'Original location', 'Hits'].map(label => ({ label })),
-        rows: counters.map(({ kind, label, line, column, hits }) => ({
-            heading: { label: kind },
-            cells: [{ text: label }, { text: line ? [line, column].filter(Boolean).join(':') : 'Unmapped',
-                href: line ? '#L' + line : undefined }, { text: hits }]
-        }))
-    });
-    return core.render('details', { title: 'Executable units', content });
-}
-
-function writeSource (entry, { lines, metrics, counters }) {
-    const parts = entry.path.split('/');
-    const counts = { ...metrics, Lines: entry };
-    const table = core.render('table', {
-        headings: [{ label: 'Name', className: 'name' }, ...Object.keys(counts).map(heading)],
-        rows: [{ heading: { label: 'Total' }, cells: Object.values(counts).map(metricCell) }]
-    });
-    core.writePage(output, 'combined/' + entry.href, {
-        title: entry.path, heading: parts.at(-1), style: 'report.css',
-        breadcrumbs: [
-            { label: 'Coverage report', href: '../index.html#by-directory' },
-            { label: 'Project root', href: 'index.html' },
-            ...parts.slice(0, -1).map((label, index) => ({
-                label, href: 'index.html#' + encodeURIComponent(parts.slice(0, index + 1).join('/'))
-            }))
-        ],
-        body: table + core.renderSource(sources[entry.path], lines) + counterTable(counters)
-    });
-}
-
 function directory (entries, embedded = false) {
     return core.renderDirectory({
         embedded, guide, directories: [...core.hierarchy.directoryTotals(entries).values()],
-        files: embedded ? entries.map(file => ({ ...file, href: 'combined/' + file.href })) : entries
+        files: entries, embeddedPrefix: 'combined/'
     });
 }
 
@@ -117,14 +78,17 @@ function language (key, label, scope, intro) {
     const entries = [];
     const totals = { covered: 0, total: 0 };
     for (const [path, file] of Object.entries(scope)) {
-        const view = key === 'js' ? core.adapters.javascript(merged.fileCoverageFor(absolute(path)).data) : lineMap(file);
+        const view = key === 'js' ? core.adapters.javascript(merged.fileCoverageFor(absolute(path)).data) : { lines: core.adapters.hitLines(file.lines) };
         if (view.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
         const entry = {
             path, extension: key === 'template' ? 'html' : key, href: 'source-' + (listing.length + 1) + '.html',
             ...core.hierarchy.lineTotals(view.lines)
         };
         // All directories link to the same copy of the original source.
-        writeSource(entry, view);
+        core.writePage(output, 'combined/' + entry.href, core.sourcePage({
+            file: path, source: sources[path], lines: view.lines,
+            metrics: { ...view.metrics, Lines: entry }, details: core.renderCounters(view.counters)
+        }));
         listing.push(entry);
         entries.push(entry);
         const metric = view.metrics?.Statements ?? entry;
@@ -139,7 +103,7 @@ function language (key, label, scope, intro) {
     const name = 'language-' + key + '.html';
     if (entries.length) writeListing(name, label, intro, entries);
     const heading = entries.length ? { label, href: 'combined/' + name } : { label, note: 'No eligible files' };
-    rows.push({ heading, cells: [metricCell(totals)] });
+    rows.push({ heading, cells: [core.metricCell(totals)] });
     return totals;
 }
 
@@ -156,7 +120,7 @@ core.writePage(output, 'index.html', {
         sections: [{
             id: 'by-language', title: 'Coverage by language', open: true,
             content: core.render('table', {
-                label: 'Coverage by language', headings: [{ label: 'Measurement', className: 'name' }, heading('Coverage')], rows
+                label: 'Coverage by language', headings: [{ label: 'Measurement', className: 'name' }, core.metricHeading('Coverage')], rows
             })
         }, {
             id: 'by-directory', title: 'Coverage by directory', open: true, content: directory(listing, true)
