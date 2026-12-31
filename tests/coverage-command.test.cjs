@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { hash } = require('node:crypto');
 
 const compose = path.resolve(__dirname, '../compose');
 function fixture (t) {
@@ -76,6 +77,10 @@ test('vendor settings, exclusions and required hits reach the exported JavaScrip
     const inventory = read(dir + 'application.json');
     assert.deepEqual(inventory.php, php);
     assert.deepEqual(Object.keys(inventory.assets), [asset]);
+    assert.equal(inventory.php['vendor/shop/cart/Cart.php'], hash('sha256', '<?php'));
+    assert.equal(inventory.assets[asset].id, hash('sha256', asset));
+    assert.equal(inventory.assets[asset].sha256, hash('sha256', source));
+    assert.equal(inventory.baselineHash, hash('sha256', fs.readFileSync(path.join(cwd, dir + 'istanbul.json'))));
     assert.equal(inventory.scope.included[0].group, 'libraries');
     const data = { files: {}, php: {}, javascript: inventory.assets, sources: { [asset]: source },
         scope: { ...inventory.scope, run: inventory.baselineHash } };
@@ -87,6 +92,32 @@ test('vendor settings, exclusions and required hits reach the exported JavaScrip
     assert.equal(read('coverage-summary.json').javascript.totals.covered, 1);
     write('coverage.config.json', JSON.stringify({ vendorRoots: ['vendor/no/package'] }));
     assert.match(prepare().stderr, /Missing vendor coverage root/);
+});
+
+test('instrumented scripts publish independent observation IDs with a local crypto binding', t => {
+    const { cwd, write, read, run } = fixture(t);
+    const dir = 'storage/markolens/';
+    fs.mkdirSync(path.join(cwd, dir), { recursive: true });
+    const asset = 'public/customer.js';
+    write(asset, 'const crypto = null; window.ready = true;');
+    const result = run([path.join(compose, 'javascript/prepare.cjs')]);
+    assert.equal(result.status, 0, result.stderr);
+    const id = read(dir + 'application.json').assets[asset].id;
+    const script = fs.readFileSync(path.join(cwd, dir, id + '.js'), 'utf8');
+    const snapshots = [];
+    function fetch (url, options) {
+        snapshots.push(JSON.parse(options.body));
+        return { ok: true };
+    }
+    for (let i = 0; i < 2; i++) {
+        const page = { crypto, queueMicrotask, fetch };
+        page.window = page;
+        require('node:vm').runInNewContext(script, page);
+        assert.equal(page.ready, true);
+        assert.equal(snapshots[i].file, asset);
+        assert.match(snapshots[i].id, /^[a-f0-9]{32}$/);
+    }
+    assert.notEqual(snapshots[0].id, snapshots[1].id);
 });
 
 test('the standalone installer and coverage entry points follow the shared command contract', () => {

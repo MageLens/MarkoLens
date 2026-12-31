@@ -79,7 +79,11 @@ MARKO_EDITOR_PASSWORD=$("${compose[@]}" exec -T web php -r 'echo bin2hex(random_
 export MARKO_EDITOR_PASSWORD
 echo "Running $suite on Marko Admin Panel ($driver)"
 "${compose[@]}" exec -T -w /workspace/suite -e MARKO_EDITOR_PASSWORD runner \
-    node - "$runner" /app/database/selection.json < demo/execute.cjs || { "${compose[@]}" logs web >&2; exit 1; }
+    node - "$runner" /app/database/selection.json < demo/execute.cjs || {
+        local status=$?
+        "${compose[@]}" logs web >&2 || echo 'Cannot read web logs.' >&2
+        return "$status"
+    }
 "${compose[@]}" exec -T web php < demo/verify.php
 ./bin/report coverage
 if [[ $runner == cypress ]]; then

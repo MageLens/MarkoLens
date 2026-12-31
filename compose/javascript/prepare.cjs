@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: Elastic-2.0
 // License: see LICENSE in the repository root.
 
-const { createHash, randomBytes } = require('node:crypto');
+const { randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const { template, transformSync, types } = require('@babel/core');
 const { defaultOpts, programVisitor } = require('istanbul-lib-instrument');
 const { readConfig, vendorRoots } = require('@magelens/core/coverage-command/v1');
-const { createScope } = require('@magelens/core/istanbul-coverage/v1');
+const { newCoverageId } = require('@magelens/core/browser-suite/v1/browser');
+const { createScope, digest } = require('@magelens/core/istanbul-coverage/v1');
 const { capture, observe } = require('./observe.cjs');
 
 const dir = 'storage/markolens';
 const token = randomBytes(24).toString('hex');
-const digest = text => createHash('sha256').update(text).digest('hex');
 const php = {};
 const assets = {};
 const scripts = {};
@@ -69,7 +69,7 @@ function instrument (file) {
     const count = Object.keys(data.s).length + Object.keys(data.f).length + Object.values(data.b).flat().length;
     assets[file] = { id, count, sha256: digest(source) };
     scripts[file] = data;
-    const observer = '(' + observe + ')(' + [file, token].map(value => JSON.stringify(value)).join(',') + ');';
+    const observer = '(' + observe + ')(' + [JSON.stringify(file), JSON.stringify(token), newCoverageId].join(',') + ');';
     fs.writeFileSync(dir + '/' + id + '.js', code + '\n;' + observer + '\n');
 }
 
