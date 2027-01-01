@@ -122,7 +122,9 @@ test('dotted package names and explicit vendor roots share validation before wri
     configure([]);
     rejected('shop.example/cart', /Choose vendorRoots or MARKOLENS_VENDOR_ROOTS/);
     fs.unlinkSync(path.join(cwd, 'coverage.config.json'));
-    for (const name of ['Shop/cart', 'shop/cart/src', 'shop/../cart']) rejected(name, /Invalid Composer package/);
+    for (const name of ['Shop/cart', 'shop/cart/src', 'shop/../cart', 'shop..example/cart', 'org/cart.', 'org/bad__name']) {
+        rejected(name, /Invalid Composer package/);
+    }
     rejected('shop.example/missing', /Missing vendor coverage root/);
     fs.symlinkSync('cart', path.join(cwd, 'vendor/shop.example/linked'));
     rejected('shop.example/linked', /Symlinked/);

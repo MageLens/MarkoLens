@@ -359,6 +359,11 @@ test('native demo discovery rejects empty and linked suites before application o
             refused(1);
             fs.writeFileSync(path.join(suite, 'valid.spec.ts'), '');
             refused(1);
+            fs.mkdirSync(path.join(suite, 'specs'));
+            fs.renameSync(path.join(suite, 'linked.spec.ts'), path.join(suite, 'specs/linked.spec.ts'));
+            fs.renameSync(path.join(suite, 'failure.js'), path.join(suite, 'specs/failure.js'));
+            fs.writeFileSync(path.join(suite, '.gitignore'), 'specs/\n!specs/linked.spec.ts\n');
+            refused(1);
         }
     }
 });
