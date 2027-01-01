@@ -85,9 +85,11 @@ test('the demo and report lock Istanbul to the same immutable Core archive', () 
     const { packages } = require('../../compose/report/package-lock.json');
     const core = packages['node_modules/@magelens/core'];
     assert.equal(core.resolved, manifest.dependencies['@magelens/core']);
-    assert.equal(core.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/' +
-        fs.readFileSync(path.resolve(__dirname, '../../compose/bin/checkout.sh'), 'utf8').match(/^core_revision=([a-f0-9]{40})$/m)[1]);
-    assert.match(core.integrity, /^sha512-/);
+    const checkout = fs.readFileSync(path.resolve(__dirname, '../../compose/bin/checkout.sh'), 'utf8');
+    assert.equal(core.version, checkout.match(/^core_version=(\d+\.\d+\.\d+)$/m)[1]);
+    assert.equal(core.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + core.version);
+    const digest = checkout.match(/^core_sha512=([a-f0-9]{128})$/m)[1];
+    assert.equal(core.integrity, 'sha512-' + Buffer.from(digest, 'hex').toString('base64'));
     assert.equal(manifest.dependencies['istanbul-lib-coverage'], core.peerDependencies['istanbul-lib-coverage']);
     assert.equal(packages['node_modules/istanbul-lib-coverage'].version, core.peerDependencies['istanbul-lib-coverage']);
 });
