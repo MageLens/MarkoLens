@@ -96,6 +96,44 @@ test('vendor settings, exclusions and required hits reach the exported JavaScrip
     assert.match(prepare().stderr, /Missing vendor coverage root/);
 });
 
+test('dotted package names and explicit vendor roots share validation before writing the inventory', t => {
+    const { cwd, write, read, run } = fixture(t);
+    const prepare = vendors => run([path.join(compose, 'javascript/prepare.cjs')], undefined, vendors);
+    const inventory = 'storage/markolens/application.json';
+    const configure = vendorRoots => write('coverage.config.json', JSON.stringify({ vendorRoots }));
+    fs.mkdirSync(path.join(cwd, 'storage/markolens'), { recursive: true });
+    write('public/cart.js', 'window.cart = 1;');
+    write('vendor/shop.example/cart/Cart.php', '<?php');
+    const result = prepare('shop.example/cart,shop.example/cart');
+    assert.equal(result.status, 0, result.stderr);
+    const php = read(inventory).php;
+    assert.deepEqual(Object.keys(php), ['vendor/shop.example/cart/Cart.php']);
+    configure(['vendor/shop.example/cart']);
+    const explicit = prepare();
+    assert.equal(explicit.status, 0, explicit.stderr);
+    assert.deepEqual(read(inventory).php, php);
+    const previous = read(inventory);
+    function rejected (packages, message) {
+        const failed = prepare(packages);
+        assert.equal(failed.status, 1, failed.stderr);
+        assert.match(failed.stderr, message);
+        assert.deepEqual(read(inventory), previous);
+    }
+    configure([]);
+    rejected('shop.example/cart', /Choose vendorRoots or MARKOLENS_VENDOR_ROOTS/);
+    fs.unlinkSync(path.join(cwd, 'coverage.config.json'));
+    for (const name of ['Shop/cart', 'shop/cart/src', 'shop/../cart']) rejected(name, /Invalid Composer package/);
+    rejected('shop.example/missing', /Missing vendor coverage root/);
+    fs.symlinkSync('cart', path.join(cwd, 'vendor/shop.example/linked'));
+    rejected('shop.example/linked', /Symlinked/);
+    configure(['vendor/shop.example/linked']);
+    rejected('', /Symlinked/);
+    configure(['vendor/shop.example/cart', 'vendor/shop.example/cart/src']);
+    rejected('', /overlapping/);
+    configure(['vendor/shop.example/../cart']);
+    rejected('', /Invalid/);
+});
+
 test('instrumented scripts publish independent observation IDs with a local crypto binding', t => {
     const { cwd, write, read, run } = fixture(t);
     const dir = 'storage/markolens/';

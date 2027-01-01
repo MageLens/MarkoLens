@@ -6,7 +6,7 @@ const { randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const { template, transformSync, types } = require('@babel/core');
 const { defaultOpts, programVisitor } = require('istanbul-lib-instrument');
-const { readConfig, vendorRoots } = require('@magelens/core/coverage-command/v1');
+const { composerPackageRoots, readConfig, vendorRoots } = require('@magelens/core/coverage-command/v1');
 const { newCoverageId } = require('@magelens/core/browser-suite/v1/browser');
 const { createScope, digest } = require('@magelens/core/istanbul-coverage/v1');
 const { capture, observe } = require('./observe.cjs');
@@ -73,21 +73,18 @@ function instrument (file) {
     fs.writeFileSync(dir + '/' + id + '.js', code + '\n;' + observer + '\n');
 }
 
-const roots = ['app', 'modules'].filter(root => fs.existsSync(root));
 const config = readConfig();
-const packages = (process.env.MARKOLENS_VENDOR_ROOTS || '').split(',').filter(Boolean);
-if (packages.length) {
-    if (packages.some(name => !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/.test(name))) {
-        throw new Error('Expected comma-separated Composer package names in MARKOLENS_VENDOR_ROOTS.');
-    }
+const configured = composerPackageRoots(process.env.MARKOLENS_VENDOR_ROOTS);
+if (configured.length) {
     if (config.vendorRoots !== undefined) throw new Error('Choose vendorRoots or MARKOLENS_VENDOR_ROOTS.');
-    config.vendorRoots = [...new Set(packages)].map(name => 'vendor/' + name);
+    config.vendorRoots = configured;
 }
 const vendors = vendorRoots('.', config, {required: true});
-roots.push(...vendors);
-for (const root of roots) scan(root, file => {
+function collectPhp (file) {
     if (file.endsWith('.php')) php[file] = digest(fs.readFileSync(file));
-});
+}
+for (const root of ['app', 'modules']) if (fs.existsSync(root)) scan(root, collectPhp);
+for (const root of vendors) visit(root, collectPhp);
 const files = [];
 scan('public', file => { if (/\.m?js$/.test(file)) files.push(file); });
 const scope = createScope(files, config.javascript ?? {}, { sourceRoot: '/app' });

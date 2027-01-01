@@ -50,7 +50,10 @@ case "$*" in
     *discovery.yaml*)
         [[ -d "$MARKO_APP/storage" && -d "$MARKO_APP/database" ]] || exit 81
         [[ ! -e "$MARKO_APP/app" && ! -e "$MARKO_APP/config" && ! -e "$MARKO_APP/composer.json" ]] || exit 82
-        if [[ \${EMPTY_SUITE:-} == 1 ]]; then exit 3; fi ;;
+        if [[ -n \${NODE_PATH:-} ]]; then
+            cd "$MARKO_SUITE"
+            exec node - "$MARKO_RUNNER" "$MARKO_APP/database/selection.json"
+        fi ;;
     *'config --environment') echo "COMPOSE_PROJECT_NAME=\${COMPOSE_PROJECT_NAME:-default-project}" ;;
     'compose port web 8080') echo 127.0.0.1:8123 ;;
     *'exec -T web php /opt/markolens/report.php') echo "export from $COMPOSE_PROJECT_NAME" >> "$LOG" ;;
@@ -331,18 +334,32 @@ for (const [driver, runner, other] of [['twig', 'cypress', 'playwright'], ['latt
     });
 }
 
-test('empty demo discovery exits 3 before service startup and preserves the report', t => {
+test('native demo discovery rejects empty and linked suites before application or report changes', t => {
     const p = project(t);
+    const env = { NODE_PATH: path.resolve(__dirname, '../../compose/report/node_modules') };
     for (const runner of ['cypress', 'playwright']) {
         assert.equal(p.run(['--demo', '--' + runner]).status, 0);
         const report = path.join(p.root, 'coverage/index.html');
         fs.writeFileSync(report, 'previous report');
-        p.clear();
-        const result = p.run([], coverage, { EMPTY_SUITE: '1' });
-        assert.equal(result.status, 3, result.stderr);
-        assert.match(p.commands(), /discovery.yaml run --rm --no-deps/);
-        assert.doesNotMatch(p.commands(), / up -d |db:migrate|bin\/report/);
-        assert.equal(fs.readFileSync(report, 'utf8'), 'previous report');
+        const suite = path.join(p.root, '.runtime', p.pin, 'Test', runner === 'playwright' ? 'Playwright' : 'Cypress');
+        fs.writeFileSync(path.join(suite, runner + '.config.cjs'), 'module.exports = {e2e: {}};');
+        function refused (status) {
+            p.clear();
+            const result = p.run([], coverage, env);
+            assert.equal(result.status, status, result.stderr);
+            if (status === 1) assert.match(result.stderr, /Symlinked.*linked\.spec\.ts/);
+            assert.match(p.commands(), /discovery.yaml run --rm --no-deps/);
+            assert.doesNotMatch(p.commands(), /build web|docker run | up -d |db:migrate|bin\/report/);
+            assert.equal(fs.readFileSync(report, 'utf8'), 'previous report');
+        }
+        refused(3);
+        if (runner === 'playwright') {
+            fs.writeFileSync(path.join(suite, 'failure.js'), 'throw Error("failing spec")');
+            fs.symlinkSync('failure.js', path.join(suite, 'linked.spec.ts'));
+            refused(1);
+            fs.writeFileSync(path.join(suite, 'valid.spec.ts'), '');
+            refused(1);
+        }
     }
 });
 
