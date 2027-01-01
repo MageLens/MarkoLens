@@ -410,6 +410,24 @@ test('report restores the installed application and project and rejects conflict
     assert.match(p.commands(), /export from custom-b/);
 });
 
+test('a damaged external runner can only be repaired for the installed application', t => {
+    const p = project(t);
+    assert.equal(p.run([]).status, 0);
+    const saved = fs.readFileSync(p.profile, 'utf8');
+    const damaged = saved.replace('cypress external', 'broken external');
+    fs.writeFileSync(p.profile, damaged);
+    const other = path.join(p.root, 'another application');
+    fs.cpSync(p.app, other, { recursive: true });
+    p.clear();
+    const refused = p.run([], './install.sh', { MARKO_APP: other });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /same target/);
+    assert.equal(p.commands(), '');
+    assert.equal(fs.readFileSync(p.profile, 'utf8'), damaged);
+    assert.equal(p.run([]).status, 0);
+    assert.equal(fs.readFileSync(p.profile, 'utf8'), saved);
+});
+
 test('demo recovery requires a local target and never overwrites an unrecognized owner', t => {
     const p = project(t);
     assert.equal(p.run(['--demo']).status, 0);
