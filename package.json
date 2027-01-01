@@ -7,7 +7,7 @@
     "test": "bash tests/e2e.sh"
   },
   "devDependencies": {
-    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.14.2",
+    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.14.3",
     "@playwright/test": "*"
   }
 }
