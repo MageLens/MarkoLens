@@ -96,6 +96,51 @@ test('vendor settings, exclusions and required hits reach the exported JavaScrip
     assert.match(prepare().stderr, /Missing vendor coverage root/);
 });
 
+test('JavaScript group reports separate library and application statements without duplicating source lines', t => {
+    const { cwd, write, read, run } = fixture(t);
+    const app = 'public/cart.js';
+    const library = 'public/library.js';
+    const sources = { [app]: 'window.cart = 1; window.saved = 2;', [library]: 'window.lib = 1;' };
+    for (const [file, source] of Object.entries(sources)) write(file, source);
+    fs.mkdirSync(path.join(cwd, 'storage/markolens'), { recursive: true });
+    write('coverage.config.json', JSON.stringify({ javascript: { libraries: [library] } }));
+    const prepared = run([path.join(compose, 'javascript/prepare.cjs')]);
+    assert.equal(prepared.status, 0, prepared.stderr);
+    const { assets, scope, baselineHash } = read('storage/markolens/application.json');
+    const data = { files: {}, php: {}, javascript: assets, sources, scope: { ...scope, run: baselineHash } };
+    const input = [data, read('storage/markolens/istanbul.json'), [app, [1, 0]]];
+    const render = () => run([path.join(compose, 'report/render.cjs'), cwd],
+        input.map(value => JSON.stringify(value) + '\n').join(''));
+    const result = render();
+    assert.equal(result.status, 0, result.stderr);
+    const { javascript } = read('coverage-summary.json');
+    assert.deepEqual(javascript.totals, { covered: 1, total: 3 });
+    const { groups } = javascript;
+    assert.equal(groups.all.statements.total, 3);
+    assert.equal(groups.all.lines.total, 2);
+    const html = name => fs.readFileSync(path.join(cwd, name), 'utf8');
+    const { directoryData } = load('@magelens/core/shared-coverage/v1/data');
+    const all = directoryData(html('combined/language-js.html')).files;
+    assert.equal(all.length, 2);
+    for (const [group, file, covered, total] of [['application', app, 1, 2], ['libraries', library, 0, 1]]) {
+        assert.equal(javascript.files[file].group, group);
+        assert.equal(groups[group].statements.covered, covered);
+        assert.equal(groups[group].statements.total, total);
+        assert.equal(groups[group].lines.total, 1);
+        assert.equal(groups[group].lines.covered, covered);
+        const href = 'combined/js-' + group + '.html';
+        assert.ok(html('index.html').includes('href="' + href + '"'));
+        const page = html(href);
+        assert.ok(page.includes('>' + covered + ' / ' + total + '<'));
+        assert.deepEqual(directoryData(page).files, all.filter(entry => entry.path === file));
+    }
+    data.scope.requiredExecuted = [library];
+    const failed = render();
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /Required JavaScript asset did not execute: public\/library\.js/);
+    assert.deepEqual(read('coverage-summary.json').javascript, javascript);
+});
+
 test('dotted package names and explicit vendor roots share validation before writing the inventory', t => {
     const { cwd, write, read, run } = fixture(t);
     const prepare = vendors => run([path.join(compose, 'javascript/prepare.cjs')], undefined, vendors);

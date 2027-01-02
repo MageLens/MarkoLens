@@ -32,9 +32,12 @@ fi
 if [[ -z ${MARKO_APP:-} || -n $driver || $CORE_EXPLICIT_RUNNER != 0 ]]; then usage >&2; exit 2; fi
 validate_application "$MARKO_APP"
 lock_workflow .
-target=$(cd -- "$MARKO_APP" && pwd -P)
+# Keep the bind mount, saved profile and export instructions on the same release
+# even if a deployment switches the application's symlink during the build.
+MARKO_APP=$(cd -P -- "$MARKO_APP" && pwd -P)
+export MARKO_APP
 # An external session explicitly selects its application, without a managed runner.
-core_check_session_replacement .runtime/install-profile application "$target" 1
+core_check_session_replacement .runtime/install-profile application "$MARKO_APP" 1
 core_docker_preflight
 export MARKOLENS_UID="${MARKOLENS_UID:-$(id -u)}" MARKOLENS_GID="${MARKOLENS_GID:-$(id -g)}"
 project=$(core_compose_environment_project docker compose)
@@ -49,7 +52,7 @@ pending=".runtime/$project.installing"
 docker compose up -d --force-recreate --wait web
 address=$(docker compose port web 8080)
 valid_address "$address" || { echo 'Cannot determine the application server address.' >&2; exit 1; }
-save_profile "app $project $address" application "$CORE_RUNNER" external "$target"
+save_profile "app $project $address" application "$CORE_RUNNER" external "$MARKO_APP"
 rm -- "$pending"
 printf 'Run your tests for %s against http://%s\n' "$MARKO_APP" "$address"
 export_instructions "$MARKO_APP" "$project"

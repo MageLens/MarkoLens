@@ -18,9 +18,12 @@ for (const [path, data] of Object.entries(baseline)) {
     if (data.path !== path) throw new Error('Unexpected Istanbul path ' + path);
     inventory[absolute(path)] = { ...data, path: absolute(path) };
 }
-const { all: merged } = mergeCoverage({
+const maps = mergeCoverage({
     runId: scope.run, scope, sourceRoot: '/app', baseline: inventory, inputs: snapshots()
 });
+const groups = Object.fromEntries(Object.entries(maps).map(([group, map]) => [group, map.getCoverageSummary().toJSON()]));
+const scriptGroups = new Map(scope.included.map(({ path, group }) => [path, group]));
+const groupLinks = [];
 const listing = [];
 const rows = [];
 const scripts = {};
@@ -66,19 +69,30 @@ function directory (entries, embedded = false) {
     });
 }
 
-function writeListing (name, title, intro, entries) {
+function writeListing (name, title, intro, entries, metrics) {
     core.writePage(output, 'combined/' + name, {
         title, style: 'report.css', scripts: ['tree.js'],
         breadcrumbs: [{ label: 'Coverage report', href: '../index.html' }],
-        body: core.render('overview', { intro }) + directory(entries)
+        body: core.render('overview', { intro }) + (metrics ? core.renderTotals(metrics) : '') + directory(entries)
     });
+}
+
+function writeScriptGroups (entries, intro) {
+    for (const [group, label] of [['application', 'Application JavaScript'], ['libraries', 'Bundled JavaScript libraries']]) {
+        const files = entries.filter(entry => scriptGroups.get(entry.path) === group);
+        if (!files.length) continue;
+        const name = 'js-' + group + '.html';
+        const { statements, functions, branches, lines } = groups[group];
+        writeListing(name, label, intro, files, { Statements: statements, Functions: functions, Branches: branches, Lines: lines });
+        groupLinks.push({ label, href: 'combined/' + name });
+    }
 }
 
 function language (key, label, scope, intro) {
     const entries = [];
     const totals = { covered: 0, total: 0 };
     for (const [path, file] of Object.entries(scope)) {
-        const view = key === 'js' ? core.adapters.javascript(merged.fileCoverageFor(absolute(path)).data) : { lines: core.adapters.hitLines(file.lines) };
+        const view = key === 'js' ? core.adapters.javascript(maps.all.fileCoverageFor(absolute(path)).data) : { lines: core.adapters.hitLines(file.lines) };
         if (view.unmapped) throw new Error('JavaScript statements lack source locations in ' + path);
         const entry = {
             path, extension: key === 'template' ? 'html' : key, href: 'source-' + (listing.length + 1) + '.html',
@@ -95,13 +109,14 @@ function language (key, label, scope, intro) {
         totals.covered += metric.covered;
         totals.total += metric.total;
         if (key === 'js') scripts[path] = {
-            sha256: file.sha256,
+            sha256: file.sha256, group: scriptGroups.get(path),
             lines: Object.fromEntries([...view.lines].map(([line, unit]) => [line, unit.hits])),
             metrics: view.metrics, counters: view.counters
         };
     }
     const name = 'language-' + key + '.html';
     if (entries.length) writeListing(name, label, intro, entries);
+    if (key === 'js') writeScriptGroups(entries, intro);
     const heading = entries.length ? { label, href: 'combined/' + name } : { label, note: 'No eligible files' };
     rows.push({ heading, cells: [core.metricCell(totals)] });
     return totals;
@@ -121,7 +136,7 @@ core.writePage(output, 'index.html', {
             id: 'by-language', title: 'Coverage by language', open: true,
             content: core.render('table', {
                 label: 'Coverage by language', headings: [{ label: 'Measurement', className: 'name' }, core.metricHeading('Coverage')], rows
-            })
+            }) + core.render('overview', { links: groupLinks })
         }, {
             id: 'by-directory', title: 'Coverage by directory', open: true, content: directory(listing, true)
         }],
@@ -132,6 +147,6 @@ core.writePage(output, 'index.html', {
 // Preserve the original template-only keys for existing consumers.
 const summary = {
     totals, files, php: { totals: phpTotals, files: { ...php } },
-    javascript: { totals: jsTotals, files: scripts }
+    javascript: { totals: jsTotals, files: scripts, groups }
 };
 writeFileSync(output + '/coverage-summary.json', JSON.stringify(summary, null, 2) + '\n');

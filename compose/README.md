@@ -48,6 +48,8 @@ export MARKO_APP=/absolute/path/to/your/marko-project
 ./install.sh
 ```
 
+The installer resolves `MARKO_APP` to a physical directory before building. If you use a symlink such as `current`, switching it leaves the server on the original release. Use the printed export command to collect that release’s coverage before reinstalling for the new release.
+
 Point your browser tests at the printed URL. For a fixed port, set `MARKOLENS_PORT` before starting. Set `COMPOSE_PROJECT_NAME` to run a separate Compose project. The installer saves the name Compose resolves, including defaults from `.env` or the checkout directory.
 
 Two directories named `compose` usually have the same default project name. Before installation, displaying the application URL or exporting coverage, MarkoLens checks the physical checkout path of the project's running and stopped containers. If a different checkout owns them, run the command there or install the second copy with a distinct `COMPOSE_PROJECT_NAME` and an available port.
@@ -77,7 +79,9 @@ Public `.js` and `.mjs` files are measured automatically. Inline scripts, TypeSc
 
 Choose a language for its file tree, or search all sources together. The JavaScript headline counts statements. The directory totals count distinct executable lines. A single line can contain several statements. Open the source page for function counts and branch alternatives.
 
-For compatibility, the top-level `files` and `totals` in `coverage-summary.json` still describe templates. `php.files` and `php.totals` count PHP lines. `javascript.totals` counts statements. Each entry under `javascript.files` contains source line hits, metric totals and counters with their original locations.
+List bundled scripts in `javascript.libraries`, for example `["public/vendor.js"]`. All other included scripts count as application code. Under **Coverage by language**, open **Application JavaScript** or **Bundled JavaScript libraries** to see each nonempty group. Both use the same source pages as the combined view.
+
+For compatibility, the top-level `files` and `totals` in `coverage-summary.json` still describe templates. `php.files` and `php.totals` count PHP lines. `javascript.totals` counts statements across both groups. Each entry under `javascript.files` contains its `group`, source line hits, metric totals and counters with their original locations. `javascript.groups` contains Istanbul summaries for `all`, `application` and `libraries`. MarkoLens keeps the group pages under `combined/` and the summaries in the existing JSON file so a single export replaces them together.
 
 A zero marks an executable line the tests missed. A blank hit count means the line was outside measurement. If a source file changes during the run, export stops and preserves your previous report. Restart with `./install.sh` to measure the new source.
 

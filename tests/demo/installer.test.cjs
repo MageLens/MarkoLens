@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 function project (t) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'markolens-install-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'markolens-install-')));
     t.after(() => fs.rmSync(root, { force: true, recursive: true }));
     const compose = path.resolve(__dirname, '../../compose');
     const load = require('node:module').createRequire(path.join(compose, 'report/package.json'));
@@ -47,6 +47,11 @@ fi
 echo "$MARKO_APP | docker $*" >> "$LOG"
 if [[ -n \${FAIL_AT:-} && $* == *"$FAIL_AT"* ]]; then exit 1; fi
 case "$*" in
+    'compose build web report')
+        if [[ -n \${SWITCH_LINK:-} ]]; then
+            unlink "$SWITCH_LINK"
+            ln -s "$NEXT_APP" "$SWITCH_LINK"
+        fi ;;
     *discovery.yaml*)
         [[ -d "$MARKO_APP/storage" && -d "$MARKO_APP/database" ]] || exit 81
         [[ ! -e "$MARKO_APP/app" && ! -e "$MARKO_APP/config" && ! -e "$MARKO_APP/composer.json" ]] || exit 82
@@ -130,6 +135,30 @@ test('ordinary installation never downloads samples or builds a browser', t => {
     assert.equal(p.commands(), ['config --environment', 'build web report', 'up -d --force-recreate --wait web', 'port web 8080']
         .map(command => p.app + ' | docker compose ' + command + '\n').join(''));
     assert.match(result.stdout, /COMPOSE_PROJECT_NAME=default-project \.\/bin\/report/);
+});
+
+test('a symlink switch during the build cannot change the application served or advertised', t => {
+    const p = project(t);
+    const link = path.join(p.root, 'current');
+    const next = path.join(p.root, 'next');
+    fs.cpSync(p.app, next, { recursive: true });
+    fs.symlinkSync(p.app, link);
+    const installed = p.run([], './install.sh', { MARKO_APP: link, SWITCH_LINK: link, NEXT_APP: next });
+    assert.equal(installed.status, 0, installed.stderr);
+    const target = fs.realpathSync(p.app);
+    assert.equal(fs.realpathSync(link), fs.realpathSync(next));
+    assert.ok(p.commands().includes(target + ' | docker compose up -d --force-recreate --wait web'));
+    assert.ok(!p.commands().includes(link));
+    assert.ok(fs.readFileSync(p.profile, 'utf8').endsWith('\n' + target + '\n'));
+    assert.ok(installed.stdout.includes('Run your tests for ' + target + ' against'));
+    assert.ok(!installed.stdout.includes(link));
+    p.clear();
+    const conflict = p.run([], './bin/report', { MARKO_APP: link });
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /MARKO_APP differs/);
+    assert.equal(p.commands(), '');
+    assert.equal(p.run([], './bin/report', { MARKO_APP: undefined }).status, 0);
+    assert.ok(p.commands().includes(target + ' | docker compose '));
 });
 
 test('reject ambiguous choices and non-demo flags before any downloads', t => {
