@@ -2,40 +2,28 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-# The standalone installer needs Core before it builds any project images.
-# Share MageLens's cache and verify the npm lock's SHA-512 before sourcing code.
-core_version=0.11.0
-core_sha512=3af63a1ba2b4cea4b2fe5cb498555564205bba5e6fc3c1d5317c771f9fa7eeebf4d42da6de248dbc9045a5f4f59852b4b40d71b9e64b89d40eeb8717e04d2d5d
-
-load_compose_project() {
-    local cache="${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core" archive temporary='' digest script
-    archive="$cache/$core_sha512.tar.gz"
-    if [[ ! -f $archive ]]; then
-        mkdir -p "$cache"
-        temporary=$(mktemp "$cache/download.XXXXXXXX")
-        if ! curl -fsSL --retry 2 --max-time 60 -o "$temporary" \
-            "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v$core_version"; then
-            rm -- "$temporary"
-            return 1
-        fi
-    fi
-    digest=$(openssl dgst -sha512 < "${temporary:-$archive}")
-    if [[ ${digest##* } != "$core_sha512" ]]; then
-        rm -- "${temporary:-$archive}"
-        echo 'Core archive checksum mismatch. Retry to download it again.' >&2
-        return 1
-    fi
-    if [[ -n $temporary ]]; then mv "$temporary" "$archive"; fi
-    script=$(tar -xOzf "$archive" "Core-$core_version/compose-project/v1/index.sh")
-    source /dev/stdin <<< "$script"
-}
-
-load_compose_project
+core_version=0.14.3
+core_sha512=8720a898199945b4aa2d4a01789401cc76fa3b43b799751160c050155425a6cdb84e87d550c4a71dae7629db1af7d917722957cfff3cfc361d8a6e755f2fd8c7
 
 verify_checkout() {
-    local checkout
-    checkout=$(cd -- "$1" && pwd -P)
-    # Core v0.11.0's public wrapper also checks a persistent database volume.
-    # MarkoLens only has Compose containers (MageLens/Core#18).
-    _core_check_compose_containers "$checkout"
+    core_verify_compose_containers "$1"
+}
+
+load_compose_project() {
+    local loader_sha512 loader_file loader checksum
+    # Pin the first shell module independently so even the configuration reader
+    # can run before installation. Source only the exact text that was verified.
+    loader_sha512=609b5ba35854170ef0af29fa71b4d973c5265d96997e4fc65180eaf612b36cc42a358d049586581967b66526359d25ce0c6d7fe794b3da2f3986c3674efcfe08
+    loader_file="${XDG_CACHE_HOME:-$HOME/.cache}/magelens/bootstrap/$loader_sha512"
+    loader=$(cat "$loader_file" 2>/dev/null || curl -fsSL --retry 2 --max-time 60 "https://raw.githubusercontent.com/MageLens/Core/v0.14.3/dependency-config/v1/index.sh") &&
+        checksum=$(openssl dgst -sha512 <<< "$loader") &&
+        [[ ${checksum##* } == "$loader_sha512" ]] &&
+        source /dev/stdin <<< "$loader" &&
+        core_cache_loader "$loader_file" "$loader" &&
+        core_select_package "$core_version" "$core_sha512" '' curl && load_compose
+}
+
+load_compose_project || {
+    echo 'Unable to load the pinned demo and session tools. Verify network access and the Core bootstrap cache.' >&2
+    exit 1
 }

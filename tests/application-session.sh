@@ -68,7 +68,7 @@ wait "$installer"
 installer=''
 test ! -e .runtime/workflow.lock
 test ! -e ".runtime/$project.installing"
-grep -Fx "v1 app $project $address $MARKO_APP" .runtime/install-profile
+printf 'v2 app %s %s\n1 application cypress external\n%s\n' "$project" "$address" "$(cd -- "$MARKO_APP" && pwd -P)" | cmp - .runtime/install-profile
 curl -fsS "http://$address/catalog.css" | cmp - "$MARKO_APP/public/catalog.css"
 curl -fsS "http://$address/" > /dev/null
 ./bin/report "$work/first-report"

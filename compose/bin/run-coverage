@@ -6,18 +6,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-fail() { echo "$*" >&2; exit 1; }
-
-requested=''
-for option in "$@"; do
-    case "$option" in
-        --help|-h)
-            cat <<'HELP'
+adapter_usage() {
+    cat <<'HELP'
 Usage: ./bin/run-coverage [--runner=cypress|playwright]
 
 Repeat the installed demo with a fresh database and write reports to coverage/.
 For an external application, print the saved URL and instructions for ./bin/report.
-Exit 1 without running tests or changing reports when no suite is installed.
+Exit 1 for an external session or missing installation. An empty demo suite exits 3.
 
   --runner=cypress|playwright  Assert the installed demo runner
   --help, -h                   Show this help
@@ -25,28 +20,26 @@ Exit 1 without running tests or changing reports when no suite is installed.
 Select a demo with ./install.sh --demo. Demos start services automatically.
 Start your application with MARKO_APP=/absolute/project ./install.sh.
 HELP
-            exit 0 ;;
-        --runner=cypress|--runner=playwright)
-            [[ -z $requested || $requested == "${option#*=}" ]] || fail 'Conflicting runners. Use --help.'
-            requested=${option#*=} ;;
-        --start) fail 'Unsupported option: --start. Demos start automatically. Use ./install.sh to start your application or --help for options.' ;;
-        *) fail "Unknown option: $option. Use --help for available options." ;;
-    esac
-done
+}
+case ${1:-} in --help|-h) adapter_usage; exit 0 ;; esac
 
 source bin/profile.sh
-[[ -d .runtime ]] || no_installation
-lock_workflow .
-read_profile .
-if [[ $mode == app ]]; then
-    export COMPOSE_PROJECT_NAME="$project" MARKO_APP="$target"
-    source bin/checkout.sh
-    verify_checkout .
+CORE_COVERAGE_FLAGS='' CORE_PROFILE_FORMAT=extended CORE_WORKFLOW_PROCESS=current
+adapter_missing_profile() { no_installation; }
+check_session() {
+    if [[ $CORE_SESSION == external ]]; then
+        export COMPOSE_PROJECT_NAME="$project" MARKO_APP="$target"
+        core_docker_preflight && verify_checkout .
+    fi
+}
+discover_demo() {
+    source demo/run.sh
+    prepare_demo "$driver" "$runner" "$revision"
+}
+execute_session() {
+    if [[ $1 == managed ]]; then run_demo; return; fi
     printf 'No managed suite for %s. Run your tests against http://%s while the installed server is running.\n' "$target" "$address" >&2
     export_instructions "$target" "$project" >&2
     exit 1
-fi
-if [[ -n $requested && $requested != "$runner" ]]; then
-    fail "This runner is not installed. Rerun ./install.sh --demo --$driver --$requested."
-fi
-bash demo/run.sh "$driver" "$runner" "$revision"
+}
+core_coverage_command .runtime/install-profile .runtime/workflow.lock check_session discover_demo execute_session "$@"

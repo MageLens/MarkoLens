@@ -7,8 +7,10 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
 use MarkoLens\{Coverage, JavaScript, PhpCoverage};
 
+require_once '/opt/php-coverage/index.php';
 require __DIR__ . '/PhpCoverage.php';
 require __DIR__ . '/JavaScript.php';
 require __DIR__ . '/Coverage.php';
@@ -19,12 +21,12 @@ set_exception_handler(static function (Throwable $error): never {
 });
 
 $dir = 'storage/markolens';
-$files = json_decode(file_get_contents("$dir/inventory.json"), true, flags: JSON_THROW_ON_ERROR);
+$files = Php\readJson("$dir/inventory.json");
 $records = fopen("$dir/hits.jsonl", 'r');
 if (!flock($records, LOCK_SH)) {
     throw new RuntimeException('Cannot lock template hits');
 }
-$inventory = json_decode(file_get_contents("$dir/application.json"), true, flags: JSON_THROW_ON_ERROR);
+$inventory = Php\readJson("$dir/application.json");
 $merged = [];
 $requests = 0;
 while (($record = fgets($records)) !== false) {
@@ -56,6 +58,8 @@ if (!$requests) {
 }
 
 $javascript = $inventory['assets'];
+$scope = $inventory['scope'];
+$scope['run'] = $inventory['baselineHash'];
 $sources = [];
 $digests = array_map(static fn(array $file) => $file['sha256'], $files + $javascript);
 foreach ($digests + $inventory['php'] as $path => $digest) {
@@ -70,7 +74,7 @@ foreach ($digests + $inventory['php'] as $path => $digest) {
 $php = PhpCoverage::report($inventory['php'], $merged);
 
 // One JSON value per line. Keep the nested Istanbul maps out of PHP memory.
-echo json_encode(compact('files', 'php', 'javascript', 'sources'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
+echo json_encode(compact('files', 'php', 'javascript', 'sources', 'scope'), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
 $baseline = fopen("$dir/istanbul.json", 'r');
 $hash = hash_init('sha256');
 while (!feof($baseline)) {

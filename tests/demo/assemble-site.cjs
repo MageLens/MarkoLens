@@ -6,15 +6,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const reportRequire = require('node:module').createRequire(path.resolve(__dirname, '../../compose/report/package.json'));
+const { readJson, directoryData } = reportRequire('@magelens/core/shared-coverage/v1/data');
+
 const engines = { twig: 'Twig', latte: 'Latte' };
 const runners = { cypress: 'Cypress', playwright: 'Playwright' };
 const templates = ['auth/login', 'dashboard/index', 'layout/base', 'partials/flash', 'partials/sidebar'];
 
 function verifyReport (directory, engine) {
     const read = name => fs.readFileSync(path.join(directory, name), 'utf8');
-    const summary = JSON.parse(read('coverage-summary.json'));
+    const summary = readJson(path.join(directory, 'coverage-summary.json'));
     const overview = read('index.html');
-    const data = JSON.parse(overview.match(/<script type="application\/json" id="coverage-data">(.+?)<\/script>/)[1]);
+    const data = directoryData(overview);
     const files = templates.map(name => `vendor/marko/admin-panel-${engine}/resources/views/${name}.${engine}`);
     assert.deepEqual(Object.keys(summary.files).sort(), files);
     const total = engine === 'twig' ? 22 : 21;
@@ -59,7 +62,7 @@ function verifyReport (directory, engine) {
         const link = `combined/language-${key}.html`;
         assert.ok(overview.includes(`href="${link}"`));
         const page = read(link);
-        const view = JSON.parse(page.match(/<script type="application\/json" id="coverage-data">(.+?)<\/script>/)[1]);
+        const view = directoryData(page);
         assert.deepEqual(view.files.map(file => file.path).sort(), Object.keys(scope.files).sort());
         const hits = key === 'js' ? script.counters.filter(unit => unit.kind === 'Statement').map(unit => unit.hits)
             : Object.values(scope.files).flatMap(file => Object.values(file.lines));
@@ -71,23 +74,12 @@ function verifyReport (directory, engine) {
     return summary;
 }
 
-const percent = ({ covered, total }) => (100 * covered / total).toFixed(2) + '%';
-
-function badge (output, name, label, metric) {
-    const value = percent(metric);
-    const width = Math.max(82, 16 + 7 * label.length);
-    const color = metric.covered / metric.total >= 0.9 ? '#146c58' : '#98580a';
-    fs.writeFileSync(path.join(output, name + '.svg'), `<svg xmlns="http://www.w3.org/2000/svg" width="${width + 67}" height="20" role="img" aria-label="${label} ${value}">
-<rect width="${width + 67}" height="20" rx="3" fill="#334155"/><path fill="${color}" d="M${width} 0h64q3 0 3 3v14q0 3-3 3h-64z"/>
-<g fill="white" text-anchor="middle" font-family="Verdana,sans-serif" font-size="11"><text x="${width / 2}" y="14">${label}</text><text x="${width + 33}" y="14">${value}</text></g></svg>\n`);
-}
-
 function assemble (input, output, revision) {
     assert.match(revision, /^[0-9a-f]{40}$/);
     const samples = fs.readFileSync(path.join(__dirname, '../../compose/demo/samples.commit'), 'utf8').trim();
     assert.match(samples, /^[0-9a-f]{40}$/);
-    const reportRequire = require('node:module').createRequire(path.resolve(__dirname, '../../compose/report/package.json'));
     const { verifyRegressions } = reportRequire('@magelens/core/browser-runner/v1');
+    const { formatRatio: percent, writeCompactBadge: badge } = reportRequire('@magelens/core/shared-coverage/v1');
     const sections = [];
     let shared;
     for (const [engine, label] of Object.entries(engines)) {
@@ -97,7 +89,7 @@ function assemble (input, output, revision) {
             const name = `${engine}-${runner}`;
             const directory = path.join(input, name);
             if (runner === 'cypress') {
-                verifyRegressions(JSON.parse(fs.readFileSync(path.join(directory, 'cypress-runner-results.json'), 'utf8')));
+                verifyRegressions(readJson(path.join(directory, 'cypress-runner-results.json')));
             }
             const summary = verifyReport(directory, engine);
             if (baseline) assert.deepEqual(summary, baseline, `Runner coverage differs for ${engine}`);

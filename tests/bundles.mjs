@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readJson } from '@magelens/core/shared-coverage/v1/data';
 import { chromium } from '@playwright/test';
 
 const [url, report, output] = process.argv.slice(2);
@@ -29,6 +29,10 @@ try {
 
     // Holding all these documents' decoded counters would exceed PHP's 128 MB limit.
     const headers = { 'X-MarkoLens': snapshots[0].headers()['x-markolens'] };
+    for (const id of [null, 1, first.id + '\n', 'A'.repeat(32)]) {
+        const response = await page.request.post(endpoint, { headers, data: { ...first, id } });
+        assert.equal(response.status(), 400);
+    }
     const post = async data => {
         const response = await page.request.post(endpoint, { headers, data });
         assert.equal(response.status(), 204);
@@ -45,7 +49,7 @@ try {
 }
 
 execFileSync(report, [output], { stdio: 'inherit' });
-const { javascript } = JSON.parse(readFileSync(output + '/coverage-summary.json'));
+const { javascript } = readJson(output + '/coverage-summary.json');
 const burst = javascript.files['public/burst.js'];
 assert.deepEqual(burst.lines, { 1: documents, 2: documents, 4: 0 });
 assert.equal(javascript.totals.covered, 2);

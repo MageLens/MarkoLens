@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { digest } from '@magelens/core/istanbul-coverage/v1/artifacts';
+import { readJson } from '@magelens/core/shared-coverage/v1/data';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -127,7 +128,7 @@ function checkEmbeds(pageText, hits) {
 
 function checkIndex(index, details, expectedTotals, footer = { 1: 0, 2: 0, 3: 0 }, partial = 0) {
     execFileSync(report, [output], { stdio: 'inherit' });
-    const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
+    const { files, totals } = readJson(resolve(output, 'coverage-summary.json'));
     assert.deepEqual(Object.fromEntries(Object.entries(files).map(([path, file]) => [path, file.lines])), {
         [view('index')]: index,
         [view('details')]: details,
@@ -246,7 +247,7 @@ try {
         }
 
         execFileSync(report, [output], { stdio: 'inherit' });
-        const { files, totals } = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
+        const { files, totals } = readJson(resolve(output, 'coverage-summary.json'));
         const paths = [view('footer'), view('index'), view('partial'), view('unused'), original];
         if (email) {
             paths.push(view('unused.email'));
@@ -306,7 +307,7 @@ try {
     }
 
     // Browse the exported Core report from disk, including all its local assets.
-    const summary = JSON.parse(readFileSync(resolve(output, 'coverage-summary.json')));
+    const summary = readJson(resolve(output, 'coverage-summary.json'));
     const { php, javascript } = summary;
     assert.ok(php.totals.covered > 0 && php.totals.total >= php.totals.covered);
     assert.ok(Object.values(php.files['app/catalog/src/Controller/CatalogController.php'].lines).includes(1));
@@ -356,7 +357,7 @@ try {
     for (const { path, href } of data.files) {
         if (!summary.files[path] && scenario !== 'twig') continue;
         const source = readFileSync(resolve(baseline, 'fixture', path), 'utf8');
-        assert.equal(files[path].sha256, createHash('sha256').update(source).digest('hex'), path);
+        assert.equal(files[path].sha256, digest(source), path);
         const lastLine = source.replace(/\n$/, '').split('\n').length;
         for (const line of Object.keys(files[path].lines)) {
             assert.ok(line >= 1 && line <= lastLine, `Invalid source line ${path}:${line}`);

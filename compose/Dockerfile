@@ -14,9 +14,8 @@ COPY report/package*.json ./
 RUN npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 
 FROM tools AS report
-WORKDIR /opt/report
-COPY --from=core /tools/node_modules/@magelens/core/php-coverage/v1/composer.* ./
-RUN composer install --ignore-platform-req=ext-pcov --prefer-dist --no-dev --no-plugins --no-scripts --no-interaction --no-progress
+COPY --from=core /tools/node_modules/@magelens/core/php-coverage/v1/ /opt/php-coverage/
+RUN sh /opt/php-coverage/install-report.sh /opt/report --build-stage
 
 FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS javascript
 WORKDIR /tools
@@ -50,6 +49,8 @@ RUN printf '%s\n' 'extension=/opt/markolens/pcov/pcov.so' 'pcov.enabled=1' 'pcov
 COPY --from=tools /tools/ ./
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/
 COPY --from=javascript /tools/node_modules/ ./node_modules/
+# Keep the locked Core dependency tree separate from the instrumenter's packages.
+COPY --from=core /tools/node_modules/ /opt/node_modules/
 COPY --chmod=0644 javascript/*.cjs ./
 COPY --chmod=0644 src/*.php ./
 WORKDIR /app

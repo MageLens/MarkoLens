@@ -8,7 +8,7 @@ License: see LICENSE in the repository root.
 
 You can copy this directory on its own. Run the following commands from the directory containing `compose.yaml`.
 
-Use Docker Compose v2, Bash, curl, OpenSSL and tar. The first checkout ownership check downloads the pinned MageLens Core archive. Later checks verify and reuse the copy in `${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core`. Help works offline without an installation.
+Use Docker Compose v2.24.4 or newer, Bash, curl, OpenSSL and tar. The first checkout ownership check downloads the pinned MageLens Core archive. Later checks verify and reuse the copy in `${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core`. Help works offline without an installation.
 
 ## Run the demo
 
@@ -35,7 +35,9 @@ Run one installation, coverage run or export at a time per checkout. They share 
 
 A failed installation keeps the previous selection. Once Compose starts replacing the web container, the same URL can serve a different application. If installation fails at that point, `./bin/run-coverage` and `./bin/report` block that project's session until you successfully rerun `./install.sh` with the intended application and Compose project.
 
-If an older profile lacks the target or application project name, rerun the installer to make the selection explicit. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
+After upgrading, rerun the installer with the intended application or demo to save the new profile. To repair a damaged demo runner, repeat the same demo selection with an explicit `--cypress` or `--playwright`. If the previous target cannot be verified, restore this checkout's verified profile backup before reinstalling.
+
+An empty demo suite exits 3 before web startup and keeps the last report. Use `./bin/run-coverage --help` for options at any time. Demos start services automatically. To restart an application server, use `./install.sh`.
 
 ## Start the coverage server
 
@@ -45,6 +47,8 @@ Use a disposable local test application with dependencies already installed. The
 export MARKO_APP=/absolute/path/to/your/marko-project
 ./install.sh
 ```
+
+The installer resolves `MARKO_APP` to a physical directory before building. If you use a symlink such as `current`, switching it leaves the server on the original release. Use the printed export command to collect that release’s coverage before reinstalling for the new release.
 
 Point your browser tests at the printed URL. For a fixed port, set `MARKOLENS_PORT` before starting. Set `COMPOSE_PROJECT_NAME` to run a separate Compose project. The installer saves the name Compose resolves, including defaults from `.env` or the checkout directory.
 
@@ -67,13 +71,17 @@ Each successful export replaces `index.html`, `coverage-summary.json` and the en
 
 PHP coverage includes `.php` files in `app/` and `modules/`. To add Composer packages, export a comma-separated list of package names before starting the server. For example, use `export MARKOLENS_VENDOR_ROOTS=marko/admin-panel,marko/admin-auth`. A missing package stops startup. The demo sets its own scope.
 
+Alternatively, set `vendorRoots` in the application’s `coverage.config.json` to paths such as `["vendor/marko/admin-panel", "vendor/marko/admin-auth"]`. Choose either this setting or `MARKOLENS_VENDOR_ROOTS`. The same file accepts `javascript.libraries`, `javascript.exclude` entries with a `path` and `reason`, and `javascript.requiredExecuted`. Use application-relative paths such as `public/cart.js`. Required scripts must execute a statement before export. Reinstall after changing scope to recreate the server.
+
 Public `.js` and `.mjs` files are measured automatically. Inline scripts, TypeScript and remote scripts are outside this scope. Allow same-origin requests to `/__markolens/javascript` and wait for application activity to finish before exporting. A blocked or interrupted upload can leave hits missing.
 
 ## Reading the report
 
 Choose a language for its file tree, or search all sources together. The JavaScript headline counts statements. The directory totals count distinct executable lines. A single line can contain several statements. Open the source page for function counts and branch alternatives.
 
-For compatibility, the top-level `files` and `totals` in `coverage-summary.json` still describe templates. `php.files` and `php.totals` count PHP lines. `javascript.totals` counts statements. Each entry under `javascript.files` contains source line hits, metric totals and counters with their original locations.
+List bundled scripts in `javascript.libraries`, for example `["public/vendor.js"]`. All other included scripts count as application code. Under **Coverage by language**, open **Application JavaScript** or **Bundled JavaScript libraries** to see each nonempty group. Both use the same source pages as the combined view.
+
+For compatibility, the top-level `files` and `totals` in `coverage-summary.json` still describe templates. `php.files` and `php.totals` count PHP lines. `javascript.totals` counts statements across both groups. Each entry under `javascript.files` contains its `group`, source line hits, metric totals and counters with their original locations. `javascript.groups` contains Istanbul summaries for `all`, `application` and `libraries`. MarkoLens keeps the group pages under `combined/` and the summaries in the existing JSON file so a single export replaces them together.
 
 A zero marks an executable line the tests missed. A blank hit count means the line was outside measurement. If a source file changes during the run, export stops and preserves your previous report. Restart with `./install.sh` to measure the new source.
 

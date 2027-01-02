@@ -28,12 +28,12 @@ exports.capture = function capture (root, hoistedFetch) {
 };
 
 // Runs in the page, independent of the test runner. Send counters only, never page data.
-exports.observe = function observe (file, token) {
-    const { Array, crypto, Uint8Array, Object, Proxy, Error, console } = globalThis;
+exports.observe = function observe (file, token, newCoverageId) {
+    const { Object, Proxy, Error, console } = globalThis;
     const { transport, [file]: data } = globalThis.__markolens__;
     if (!data || data.observed) return;
     data.observed = true;
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+    const id = newCoverageId();
     let pending = false;
     async function upload (body) {
         const send = keepalive => transport.fetch('/__markolens/javascript', {
